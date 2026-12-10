@@ -1,0 +1,29 @@
+{
+  "stage": "infrastructure-design",
+  "unit": "u0-local-env",
+  "upstream_ids": ["NFR2.1", "NFR2.3", "NFR7.1", "NFR7.7", "NFR1.1", "NFR1.2", "NFR6.1", "NFR6.2", "NFR6.3", "NFR6.4", "NFR6.5", "NFR8.1", "NFR8.2", "NFR9.1", "NFR11.1", "NFR11.2", "NFR7.6", "NFR7.4", "NFR7.3", "NFR7.2", "NFR7.5", "NFR2.2"],
+  "coverage": [
+    { "id": "NFR2.1", "status": "OK", "target": "infrastructure-specification.md Infrastructure Services의 PostgreSQL(관리자 Secret은 PostgreSQL Pod만 마운트)과 Shared Infrastructure의 접근 경계" },
+    { "id": "NFR2.2", "status": "N/A", "target": "토큰 확인은 U1의 실행 서비스 코드. 인프라 자원은 Secret 자리(security-design)뿐이며 U0 인프라에 추가 자원 없음" },
+    { "id": "NFR2.3", "status": "OK", "target": "infrastructure-specification.md Shared Infrastructure: 서비스별 DB 접근 경계와 Secret 분리" },
+    { "id": "NFR7.1", "status": "OK", "target": "cicd-pipeline.md 비밀 값과 CI: 저장소에는 템플릿만, 클러스터 Secret으로만 주입" },
+    { "id": "NFR7.2", "status": "OK", "target": "cicd-pipeline.md 단계 4와 비밀 값과 CI: 공개 저장소의 secret scanning push protection과 CI 패턴 검사" },
+    { "id": "NFR7.3", "status": "N/A", "target": "EKS의 AWS Secrets Manager는 U6의 몫이라 U0 인프라 대상이 아님" },
+    { "id": "NFR7.4", "status": "OK", "target": "monitoring-design.md Logs & Tracing: 로그에 비밀 값을 남기지 않음" },
+    { "id": "NFR7.5", "status": "OK", "target": "infrastructure-specification.md Deployment: 모든 서비스 ClusterIP, NetworkPolicy는 로컬에서 강제되지 않음" },
+    { "id": "NFR7.6", "status": "OK", "target": "cicd-pipeline.md 관문 요약: Secret 참조 점검과 사람의 PR 검토" },
+    { "id": "NFR7.7", "status": "N/A", "target": "Bedrock 호출용 IAM 정책은 AWS 계정의 설정이라 클러스터 인프라 자원이 없다. 클러스터에는 bedrock Secret(security-design의 비밀 값 표)만 들어가며 이 문서에 추가 자원 없음. 권한 범위는 security-design.md에서 다룸" },
+    { "id": "NFR1.1", "status": "OK", "target": "infrastructure-specification.md Alertmanager(group_wait 5초)와 알림 수신 Pod, monitoring-design.md 알림 도착 지연 SLO" },
+    { "id": "NFR1.2", "status": "N/A", "target": "Bedrock 호출 확인은 한 번 실행하는 확인 스크립트(scripts/check-bedrock)이며 상시 클러스터 자원이 없다. 확인 기준은 security-design.md의 Bedrock 호출 확인에서 다룸" },
+    { "id": "NFR6.1", "status": "OK", "target": "infrastructure-specification.md 자원 배분 표(WSL2와 Docker 오버헤드 포함, 합계 약 4.55GB)와 WSL2 설정, monitoring-design.md 메모리 지표" },
+    { "id": "NFR6.2", "status": "OK", "target": "monitoring-design.md Metrics & KPIs: VmmemWSL을 유휴와 시나리오 (a) 주입 중 5초 간격으로 기록, Windows 여유는 기록만" },
+    { "id": "NFR6.3", "status": "OK", "target": "infrastructure-specification.md 자원 배분 표의 줄일 수 있는 방법 열" },
+    { "id": "NFR6.4", "status": "OK", "target": "monitoring-design.md Metrics & KPIs: WSL2 디스크 사용량과 호스트 남은 여유 10GB 확인, infrastructure-specification.md 스토리지 전략(PVC, 호스트 마운트 안 씀)" },
+    { "id": "NFR6.5", "status": "N/A", "target": "U1의 에이전트와 실행 서비스를 포함한 재측정은 U1의 몫" },
+    { "id": "NFR8.1", "status": "OK", "target": "infrastructure-specification.md 스토리지 전략(호스트 마운트 안 씀, pg_dump 보존)과 monitoring-design.md 백업 지표" },
+    { "id": "NFR8.2", "status": "OK", "target": "infrastructure-specification.md PostgreSQL 설정: timezone UTC" },
+    { "id": "NFR9.1", "status": "OK", "target": "cicd-pipeline.md PR 단계 2와 3, 태그 갱신 커밋과 브랜치 보호" },
+    { "id": "NFR11.1", "status": "OK", "target": "infrastructure-specification.md Deployment의 IaC와 재생성, 이미지 GHCR, cicd-pipeline.md versions.yaml 일치 검사" },
+    { "id": "NFR11.2", "status": "N/A", "target": "Terraform 검사와 리전은 U6의 몫이라 U0 인프라 대상이 아님" }
+  ]
+}

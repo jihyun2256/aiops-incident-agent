@@ -1,0 +1,88 @@
+# Alertmanager: group_wait 5초. 기본 수신처는 null 이고 incident="true" 알림만 수신 Pod 웹훅으로 갑니다.
+# U1 에서 에이전트가 생기면 수신 Pod 대신 에이전트 Service 주소(계약 C6)로 바꿉니다.
+# 메모리: 자원 배분 표 0.05GB (상한 64Mi).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: aiops
+data:
+  alertmanager.yml: |
+    route:
+      receiver: "null"
+      group_by: ["alertname", "serviceName"]
+      group_wait: 5s
+      group_interval: 1m
+      repeat_interval: 4h
+      routes:
+        - receiver: alert-receiver
+          matchers:
+            - incident="true"
+    receivers:
+      - name: "null"
+      - name: alert-receiver
+        webhook_configs:
+          - url: http://alert-receiver.aiops.svc:8080/alert
+            send_resolved: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager
+  namespace: aiops
+spec:
+  type: ClusterIP
+  selector:
+    app: alertmanager
+  ports:
+    - name: web
+      port: 9093
+      targetPort: 9093
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  namespace: aiops
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: alertmanager
+  template:
+    metadata:
+      labels:
+        app: alertmanager
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 65534
+        runAsNonRoot: true
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:v0.27.0
+          args:
+            - --config.file=/etc/alertmanager/alertmanager.yml
+            - --storage.path=/alertmanager
+          ports:
+            - containerPort: 9093
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9093
+          resources:
+            requests:
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alertmanager
+            - name: storage
+              mountPath: /alertmanager
+      volumes:
+        - name: config
+          configMap:
+            name: alertmanager-config
+        - name: storage
+          emptyDir: {}

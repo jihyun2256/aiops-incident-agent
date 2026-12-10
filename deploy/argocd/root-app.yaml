@@ -1,0 +1,21 @@
+# 최상위 Application (App-of-Apps). scripts/up 이 이 파일 하나만 직접 적용합니다.
+# 저장소가 공개라 접근 정보(argocd-repo Secret)는 만들지 않습니다.
+# 주의: repoURL 의 example-owner 를 실제 GitHub 사용자로 바꿔야 합니다 (바꾸기 전에는 scripts/up 이 거부합니다).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/example-owner/aiops.git
+    targetRevision: main
+    path: deploy/argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: true

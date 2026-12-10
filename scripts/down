@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# kind 클러스터를 지웁니다 (WSL 에서 실행). (NFR8.1, NFR11.1)
+# ~/.aiops/secrets.env 와 ~/.aiops/backups/ 는 지우지 않습니다.
+# 평가 기간에는 클러스터를 지우지 않는 것이 원칙이라 실행 전에 확인을 요구합니다.
+#
+# 사용법: scripts/down
+set -euo pipefail
+
+CLUSTER_NAME="${AIOPS_CLUSTER_NAME:-aiops}"
+
+if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER_NAME"; then
+  printf '[down] 클러스터 %s 가 없습니다. 할 일이 없습니다.\n' "$CLUSTER_NAME"
+  exit 0
+fi
+
+printf '[down] 클러스터 %s 를 지웁니다. PVC 데이터(PostgreSQL, Prometheus, Loki)도 함께 사라집니다.\n' "$CLUSTER_NAME"
+printf '[down] 평가 기간이라면 먼저 scripts/backup-db <label> 을 실행했는지 확인하세요.\n'
+printf '[down] 계속하려면 클러스터 이름(%s)을 그대로 입력하세요: ' "$CLUSTER_NAME"
+read -r answer
+if [ "$answer" != "$CLUSTER_NAME" ]; then
+  printf '[down] 입력이 달라 취소했습니다.\n'
+  exit 1
+fi
+
+kind delete cluster --name "$CLUSTER_NAME"
+printf '[down] 삭제 완료. 비밀 값 파일과 백업 폴더는 그대로 남아 있습니다.\n'

@@ -1,0 +1,11 @@
+tools:
+  kind: {version: "v0.0.1"}
+  kubernetes: {version: "v1.0.0", image: "example/node"}
+  postgres: {version: "1.0", image: "example/postgres"}
+  argocd: {version: "v1.0.0"}
+  chaos-mesh: {version: "1.0.0", chart: "chaos-mesh"}
+  prometheus: {version: "v1.0.0", image: "example/prometheus"}
+  alertmanager: {version: "v1.0.0", image: "example/alertmanager"}
+  kube-state-metrics: {version: "v1.0.0", image: "example/ksm"}
+  loki: {version: "1.0.0", image: "example/loki"}
+  promtail: {version: "1.0.0", image: "example/promtail"}

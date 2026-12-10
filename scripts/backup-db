@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# PostgreSQL 을 pg_dump 로 백업합니다. 사람이 호스트(WSL)에서 자기 kubeconfig 로 실행하는 절차입니다.
+# 서비스 Pod 안에서는 부르지 않습니다 (관리자 권한 분리, security-design.md 3절). (NFR8.1)
+# 평가 회차 시작 직전과 종료 직후에 실행하세요.
+#
+# 사용법: scripts/backup-db <label> [데이터베이스 이름]
+# 결과: ~/.aiops/backups/<시각>-<label>.sql (최근 AIOPS_BACKUP_KEEP 개만 보관, 기본 20)
+set -euo pipefail
+
+die() { printf '[backup-db] 오류: %s\n' "$*" >&2; exit 1; }
+
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || die "사용법: scripts/backup-db <label> [데이터베이스 이름]"
+LABEL="$1"
+DB="${2:-postgres}"
+printf '%s' "$LABEL" | grep -Eq '^[A-Za-z0-9._-]+$' || die "label 은 영문, 숫자, '.', '_', '-' 만 쓸 수 있습니다."
+printf '%s' "$DB" | grep -Eq '^[A-Za-z0-9_]+$' || die "데이터베이스 이름은 영문, 숫자, '_' 만 쓸 수 있습니다."
+
+NAMESPACE="${AIOPS_NAMESPACE:-aiops}"
+BACKUP_DIR="${AIOPS_BACKUP_DIR:-$HOME/.aiops/backups}"
+KEEP="${AIOPS_BACKUP_KEEP:-20}"
+KUBECTL=(kubectl)
+if [ -n "${AIOPS_KUBE_CONTEXT:-}" ]; then
+  KUBECTL+=(--context "$AIOPS_KUBE_CONTEXT")
+fi
+
+umask 077
+mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
+
+stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+target="$BACKUP_DIR/${stamp}-${LABEL}.sql"
+partial="${target}.partial"
+
+# Pod 안의 로컬 소켓 접속은 비밀번호가 필요 없다 (이미지 기본 설정). 비밀번호를 다루지 않는다.
+if ! "${KUBECTL[@]}" -n "$NAMESPACE" exec postgres-0 -c postgres -- \
+  pg_dump -U postgres --no-owner "$DB" >"$partial"; then
+  rm -f "$partial"
+  die "pg_dump 가 실패했습니다."
+fi
+mv "$partial" "$target"
+
+# 오래된 백업 정리 (이 스크립트가 만든 이름 형식만)
+ls -1t "$BACKUP_DIR" | grep -E '^[0-9]{8}T[0-9]{6}Z-.+\.sql$' | tail -n +"$((KEEP + 1))" \
+  | while read -r old; do rm -f "$BACKUP_DIR/$old"; done
+
+printf '[backup-db] 저장: %s\n' "$target"

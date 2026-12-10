@@ -1,0 +1,18 @@
+# 서비스 Pod 가 관리자 Secret 을 참조하는 잘못된 예시
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent
+spec:
+  template:
+    spec:
+      serviceAccountName: sa-agent
+      containers:
+        - name: agent
+          image: example/agent:placeholder
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-admin
+                  key: password

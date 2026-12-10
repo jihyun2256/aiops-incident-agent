@@ -1,0 +1,13 @@
+# incident 조건 없이 웹훅으로 가는 하위 경로가 있는 잘못된 예시
+route:
+  receiver: "null"
+  group_wait: 5s
+  routes:
+    - receiver: alert-receiver
+      matchers:
+        - severity="high"
+receivers:
+  - name: "null"
+  - name: alert-receiver
+    webhook_configs:
+      - url: http://alert-receiver.aiops.svc:8080/alert

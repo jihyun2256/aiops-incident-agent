@@ -1,0 +1,38 @@
+# 표에 있는 자기 Secret 만 참조하는 정상 예시 (PostgreSQL 은 관리자 Secret 허용)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: executor
+spec:
+  template:
+    spec:
+      serviceAccountName: sa-executor
+      containers:
+        - name: executor
+          image: example/executor:placeholder
+          envFrom:
+            - secretRef:
+                name: executor-db
+          env:
+            - name: TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: executor-token
+                  key: token
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          image: example/postgres:1.0
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-admin
+                  key: password

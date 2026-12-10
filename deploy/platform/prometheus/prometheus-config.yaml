@@ -1,0 +1,81 @@
+# Prometheus 설정과 알림 규칙.
+# 규칙 파일 이름이 platform- 으로 시작하면 플랫폼 규칙이며 incident 라벨을 붙일 수 없습니다
+# (tools/aiops_env/routing.py 가 검사). 장애 시나리오 규칙(incident="true")은 U1 이 따로 추가합니다.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: aiops
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+    rule_files:
+      - /etc/prometheus/rules/*.yml
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets: ["alertmanager.aiops.svc:9093"]
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets: ["localhost:9090"]
+      - job_name: kube-state-metrics
+        static_configs:
+          - targets: ["kube-state-metrics.aiops.svc:8080"]
+      - job_name: cadvisor
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        authorization:
+          credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/$1/proxy/metrics/cadvisor
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules
+  namespace: aiops
+data:
+  platform-rules.yml: |
+    groups:
+      - name: platform
+        rules:
+          - alert: PlatformPodNotReady
+            expr: sum by (namespace, pod) (kube_pod_status_ready{namespace=~"aiops|argocd|chaos-mesh", condition="false"}) > 0
+            for: 5m
+            labels:
+              severity: medium
+            annotations:
+              summary: "플랫폼 Pod 가 5분 넘게 Ready 가 아닙니다"
+          - alert: PodMemoryTotalHigh
+            expr: sum(container_memory_working_set_bytes{namespace=~"aiops|argocd|chaos-mesh|target-app", container!="", container!="POD"}) > 4831838208
+            for: 1m
+            labels:
+              severity: high
+            annotations:
+              summary: "Pod 메모리 작업 집합 합계가 4.5GB 를 넘었습니다 (5GB 통과 기준 전 경고)"
+  test-rules.yml: |
+    groups:
+      - name: alert-path-test
+        rules:
+          # 알림 경로 점검용. 사람이 ConfigMap alert-path-test-switch 를 만들면 알림이 켜지고 지우면 꺼집니다.
+          - alert: AlertPathTest
+            expr: kube_configmap_info{namespace="aiops", configmap="alert-path-test-switch"}
+            for: 0s
+            labels:
+              incident: "true"
+              serviceName: alert-path-test
+              alertRule: AlertPathTest
+              severity: info
+            annotations:
+              summary: "알림 경로 지연 측정용 테스트 알림"

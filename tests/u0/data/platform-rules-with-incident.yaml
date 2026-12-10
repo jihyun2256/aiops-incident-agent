@@ -1,0 +1,8 @@
+# 플랫폼 규칙에 incident 라벨이 붙은 잘못된 예시
+groups:
+  - name: platform
+    rules:
+      - alert: PlatformPodNotReady
+        expr: up == 0
+        labels:
+          incident: "true"

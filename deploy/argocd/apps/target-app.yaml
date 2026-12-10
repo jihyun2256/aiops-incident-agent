@@ -1,0 +1,20 @@
+# 감시 대상 앱 Application. 자동 동기화를 일부러 끕니다 (automated 없음).
+# 이유: 시나리오 주입과 승인된 조치를 ArgoCD 가 되돌리지 않게 하기 위해서입니다.
+# 사람이 처음에 한 번만 직접 동기화합니다 (scripts/up 마지막 안내 참고).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: target-app
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/example-owner/aiops.git
+    targetRevision: main
+    path: deploy/target-app
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: target-app
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
