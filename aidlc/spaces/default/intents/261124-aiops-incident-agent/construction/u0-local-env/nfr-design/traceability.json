@@ -1,0 +1,29 @@
+{
+  "stage": "nfr-design",
+  "unit": "u0-local-env",
+  "upstream_ids": ["NFR7.1", "NFR7.2", "NFR7.3", "NFR7.4", "NFR7.5", "NFR2.1", "NFR2.2", "NFR2.3", "NFR7.6", "NFR7.7", "NFR1.1", "NFR1.2", "NFR6.1", "NFR6.2", "NFR6.3", "NFR6.4", "NFR6.5", "NFR8.1", "NFR8.2", "NFR9.1", "NFR11.1", "NFR11.2"],
+  "coverage": [
+    { "id": "NFR7.1", "status": "OK", "target": "비밀 값을 만드는 흐름: WSL 홈의 secrets.env(chmod 600)와 환경 변수에서 읽어 Kubernetes Secret 생성, 저장소에는 템플릿만" },
+    { "id": "NFR7.2", "status": "OK", "target": "저장소 커밋 방어: secret scanning push protection과 .gitignore" },
+    { "id": "NFR7.3", "status": "OK", "target": "비밀 값 주입 지점을 한 스크립트로 모으고 Secret 이름과 키로만 읽게 해 EKS에서 AWS Secrets Manager로 교체 (구현은 U6)" },
+    { "id": "NFR7.4", "status": "OK", "target": "스크립트는 값을 표준 입력으로만 넘기고 화면과 오류에 출력하지 않음" },
+    { "id": "NFR7.5", "status": "OK", "target": "실행 서비스는 ClusterIP로만 노출, 로컬 NetworkPolicy 한계는 알려진 한계와 보완 세 가지로 문서화" },
+    { "id": "NFR2.1", "status": "OK", "target": "PostgreSQL 관리자 계정만 U0, 서비스 세 계정과 권한은 U1 (U0은 Secret 템플릿 자리와 RBAC 자리)" },
+    { "id": "NFR2.2", "status": "OK", "target": "executor-token Secret 자리를 U0이 마련하고 토큰 확인과 401 거부는 U1의 실행 서비스 최소판" },
+    { "id": "NFR2.3", "status": "OK", "target": "Decision 출처 보장이 성립하는 조건(계정별 Secret 분리, 관리자 Secret 비연결)을 U0이 마련하고 계정 권한은 U1" },
+    { "id": "NFR7.6", "status": "OK", "target": "서비스 Pod 명세의 Secret 참조 제한(주된 통제)과 check-secret-refs, kubectl auth can-i 검증, postgres-admin은 서비스에 연결하지 않음, ArgoCD 권한은 알려진 한계" },
+    { "id": "NFR7.7", "status": "OK", "target": "Bedrock 모델 호출 권한만 허용하는 IAM 정책과 bedrock Secret" },
+    { "id": "NFR1.1", "status": "OK", "target": "환경 운영 설계 알림 경로: group_wait 5초, 필수 라벨, 수신 Pod로 5회 측정" },
+    { "id": "NFR1.2", "status": "OK", "target": "환경 운영 설계 Bedrock 호출 확인: scripts/check-bedrock, 20초 기준" },
+    { "id": "NFR6.1", "status": "OK", "target": "환경 운영 설계 메모리와 디스크 측정: .wslconfig 8GB 전제와 5GB 기준" },
+    { "id": "NFR6.2", "status": "OK", "target": "환경 운영 설계 측정 절차: 유휴와 시나리오 (a) 주입 중 5초 간격 최대값" },
+    { "id": "NFR6.3", "status": "OK", "target": "환경 운영 설계: 5GB 초과 시 관측 한도 축소 또는 Online Boutique 전환" },
+    { "id": "NFR6.4", "status": "OK", "target": "환경 운영 설계: 디스크 사용량과 남은 여유 10GB 확인" },
+    { "id": "NFR6.5", "status": "OK", "target": "환경 운영 설계: U1에서 같은 방법으로 재측정 (기준은 U1 NFR Requirements)" },
+    { "id": "NFR8.1", "status": "OK", "target": "환경 운영 설계 백업과 복원 확인: backup-db, 사람이 호스트에서 회차 전후 실행, 시드 데이터 복원 확인" },
+    { "id": "NFR8.2", "status": "OK", "target": "환경 운영 설계 시간대: PostgreSQL과 도구 UTC" },
+    { "id": "NFR9.1", "status": "OK", "target": "환경 운영 설계 CI와 브랜치 보호: Ruff와 pytest, 설정 검증 pytest, 첫 PR 뒤 필수 검사 지정" },
+    { "id": "NFR11.1", "status": "OK", "target": "환경 운영 설계 환경 재생성: up과 down 단계 순서, versions.yaml과 매니페스트 일치 검사" },
+    { "id": "NFR11.2", "status": "N/A", "target": "Terraform 검사와 리전은 U6의 몫이라 U0 설계 대상이 아님 (security-design.md는 EKS 대응만 인계)" }
+  ]
+}
