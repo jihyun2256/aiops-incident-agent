@@ -1,0 +1,20 @@
+# 주의: 이 파일의 버전은 온라인 확인 없이 정했습니다.
+# 반드시 U0 확인 절차(docs/u0-verification.md)에서 실제로 존재하고 서로 호환되는지 확인하세요.
+# 이 파일이 도구 버전의 유일한 기준입니다. deploy/ 매니페스트와 scripts/up은 이 값을 따라야 하며,
+# 일치 여부는 tests/u0 의 pytest 가 검사합니다.
+# 형식: tools 아래에 한 줄에 한 도구 (scripts/up 이 이 줄 형식을 sed 로 읽습니다).
+#   version: 버전 또는 이미지 태그, image: 컨테이너 이미지 저장소(태그 제외), chart: Helm 차트 이름
+tools:
+  kind: {version: "v0.25.0"}
+  kubernetes: {version: "v1.31.2", image: "kindest/node"}
+  postgres: {version: "0.8.0-pg16", image: "pgvector/pgvector"}
+  argocd: {version: "v2.13.2"}
+  chaos-mesh: {version: "2.7.0", chart: "chaos-mesh"}
+  prometheus: {version: "v3.0.1", image: "prom/prometheus"}
+  alertmanager: {version: "v0.27.0", image: "prom/alertmanager"}
+  kube-state-metrics: {version: "v2.14.0", image: "registry.k8s.io/kube-state-metrics/kube-state-metrics"}
+  loki: {version: "3.3.2", image: "grafana/loki"}
+  promtail: {version: "3.3.2", image: "grafana/promtail"}
+  alert-receiver: {version: "3.12-alpine", image: "python"}
+  # Bedrock 기본 모델(교차 리전 추론 프로필 ID). scripts/check-bedrock 의 기본값과 같아야 하며 pytest 가 검사합니다.
+  bedrock-model: {version: "us.anthropic.claude-haiku-4-5-20251001-v1:0"}

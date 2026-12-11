@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Bedrock(us-east-1)의 Claude 모델을 한 번 호출해 20초 안에 응답하는지 확인합니다. (NFR1.2, NFR7.7)
+# 모델 ID, 소요 시간, 성공 여부만 출력하며 응답 본문과 자격 증명은 출력하지 않습니다.
+#
+# 자격 증명: 환경 변수(AWS_ACCESS_KEY_ID 등)가 있으면 그것을, 없으면 클러스터의 bedrock Secret 을 읽습니다.
+# 모델: AIOPS_BEDROCK_MODEL_ID 로 바꿀 수 있습니다. 기본값은 계정에서 열려 있는지 U0 확인 때 점검하세요.
+#
+# 사용법: scripts/check-bedrock
+set -euo pipefail
+
+REGION="${AIOPS_BEDROCK_REGION:-us-east-1}"
+MODEL_ID="${AIOPS_BEDROCK_MODEL_ID:-us.anthropic.claude-haiku-4-5-20251001-v1:0}"
+LIMIT_SECONDS=20
+NAMESPACE="${AIOPS_NAMESPACE:-aiops}"
+
+die() { printf '[check-bedrock] 오류: %s\n' "$*" >&2; exit 1; }
+
+command -v aws >/dev/null 2>&1 || die "aws CLI 가 없습니다."
+
+secret_field() {
+  local ctx=()
+  [ -z "${AIOPS_KUBE_CONTEXT:-}" ] || ctx=(--context "$AIOPS_KUBE_CONTEXT")
+  kubectl "${ctx[@]}" -n "$NAMESPACE" get secret bedrock -o "jsonpath={.data.$1}" | base64 -d
+}
+
+if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ]; then
+  AWS_ACCESS_KEY_ID="$(secret_field access-key-id)"
+  AWS_SECRET_ACCESS_KEY="$(secret_field secret-access-key)"
+  export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+fi
+
+BODY='{"anthropic_version":"bedrock-2023-05-31","max_tokens":16,"messages":[{"role":"user","content":"ping"}]}'
+
+start="$(date +%s.%N)"
+status=0
+err="$(timeout "$LIMIT_SECONDS" aws bedrock-runtime invoke-model \
+  --region "$REGION" --model-id "$MODEL_ID" \
+  --cli-binary-format raw-in-base64-out --body "$BODY" \
+  --cli-read-timeout "$LIMIT_SECONDS" /dev/null 2>&1 >/dev/null)" || status=$?
+end="$(date +%s.%N)"
+elapsed="$(awk -v s="$start" -v e="$end" 'BEGIN { printf "%.1f", e - s }')"
+
+printf '[check-bedrock] 모델 ID: %s\n' "$MODEL_ID"
+printf '[check-bedrock] 리전: %s\n' "$REGION"
+printf '[check-bedrock] 소요 시간: %s초 (기준 %s초 이내)\n' "$elapsed" "$LIMIT_SECONDS"
+
+if [ "$status" -ne 0 ]; then
+  printf '[check-bedrock] 결과: 실패 (종료 코드 %s)\n' "$status"
+  # 오류 첫 줄만 보여 준다 (자격 증명은 오류 메시지에 들어가지 않는다)
+  printf '%s\n' "$err" | head -n 1 >&2
+  exit 1
+fi
+printf '[check-bedrock] 결과: 성공\n'

@@ -1,0 +1,11 @@
+# 이미지 태그가 versions-ok.yaml 과 다른 잘못된 예시
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+spec:
+  template:
+    spec:
+      containers:
+        - name: prometheus
+          image: example/prometheus:v9.9.9

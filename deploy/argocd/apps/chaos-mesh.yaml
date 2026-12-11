@@ -1,0 +1,43 @@
+# Chaos Mesh: 컨트롤러와 데몬만 설치합니다 (대시보드와 DNS 서버 제외). 차트 버전은 config/versions.yaml 과 같아야 합니다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: chaos-mesh
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://charts.chaos-mesh.org
+    chart: chaos-mesh
+    targetRevision: 2.7.0
+    helm:
+      values: |
+        controllerManager:
+          replicaCount: 1
+          resources:
+            requests:
+              memory: 64Mi
+            limits:
+              memory: 150Mi
+        chaosDaemon:
+          runtime: containerd
+          socketPath: /run/containerd/containerd.sock
+          resources:
+            requests:
+              memory: 64Mi
+            limits:
+              memory: 100Mi
+        dashboard:
+          create: false
+        dnsServer:
+          create: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: chaos-mesh
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

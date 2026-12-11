@@ -1,0 +1,31 @@
+{
+  "stage": "code-generation",
+  "unit": "u0-local-env",
+  "version": 1,
+  "writes": [
+    { "path": ".gitattributes" },
+    { "path": ".github/workflows/ci.yml" },
+    { "path": "config/secret-map.yaml" },
+    { "path": "config/versions.yaml" },
+    { "path": "deploy/argocd/" },
+    { "path": "deploy/platform/" },
+    { "path": "deploy/target-app/" },
+    { "path": "docs/u0-environment.md" },
+    { "path": "docs/u0-verification.md" },
+    { "path": "kind/kind-config.yaml" },
+    { "path": "pyproject.toml" },
+    { "path": "scripts/" },
+    { "path": "secrets.env.example" },
+    { "path": "tests/u0/data/" },
+    { "path": "tests/u0/test_repo_manifests.py" },
+    { "path": "tests/u0/test_routing.py" },
+    { "path": "tests/u0/test_scripts.py" },
+    { "path": "tests/u0/test_secret_refs.py" },
+    { "path": "tests/u0/test_versions.py" },
+    { "path": "tools/aiops_env/__init__.py" },
+    { "path": "tools/aiops_env/routing.py" },
+    { "path": "tools/aiops_env/secret_refs.py" },
+    { "path": "tools/aiops_env/versions.py" },
+    { "path": ".gitignore" }
+  ]
+}

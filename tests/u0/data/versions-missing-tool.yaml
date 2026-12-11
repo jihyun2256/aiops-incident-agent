@@ -1,0 +1,11 @@
+# loki 가 빠진 잘못된 예시
+tools:
+  kind: {version: "v0.0.1"}
+  kubernetes: {version: "v1.0.0"}
+  postgres: {version: "1.0"}
+  argocd: {version: "v1.0.0"}
+  chaos-mesh: {version: "1.0.0"}
+  prometheus: {version: "v1.0.0"}
+  alertmanager: {version: "v1.0.0"}
+  kube-state-metrics: {version: "v1.0.0"}
+  promtail: {version: "1.0.0"}

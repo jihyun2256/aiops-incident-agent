@@ -1,0 +1,64 @@
+# PR 검사와 병합 후 작업의 틀입니다. (NFR9.1, NFR7.2)
+# 서비스가 생기는 U1 이 이미지 빌드와 태그 갱신 단계를 채웁니다.
+# PR 검사는 deploy/** 변경에도 항상 실행됩니다 (필수 검사를 건너뛰지 않기 위해 pull_request 에는 경로 제외를 쓰지 않음).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    # 태그 갱신 커밋(deploy/**)이 이미지 빌드를 다시 실행하지 않게 한다 (루프 방지)
+    paths-ignore:
+      - "deploy/**"
+
+permissions:
+  contents: read
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 설치
+        run: python -m pip install -e ".[dev]"
+      - name: Ruff 린트
+        run: python -m ruff check tools tests
+      - name: Ruff 포맷 검사
+        run: python -m ruff format --check tools tests
+      - name: pytest
+        run: python -m pytest tests/u0 -q
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: 비밀 값 패턴 검사
+        run: |
+          if git grep -nE -e 'AKIA[0-9A-Z]{16}' -e 'xox[abp]-[0-9A-Za-z-]+' -e 'xapp-[0-9A-Za-z-]+' \
+            -e 'ghp_[0-9A-Za-z]{30,}' -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' \
+            -- . ':!aidlc' ':!.kiro'; then
+            echo "비밀 값으로 보이는 문자열이 있습니다." >&2
+            exit 1
+          fi
+
+  # 병합 후 이미지 빌드와 태그 갱신 자리 (U1 이 채움). 지금은 비어 있습니다.
+  build-and-tag:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [lint-test, secret-scan]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-tags
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: 아직 서비스가 없어 할 일이 없습니다
+        run: echo "U1 이 이미지 빌드, GHCR 게시, deploy/ 이미지 태그 갱신을 채웁니다."

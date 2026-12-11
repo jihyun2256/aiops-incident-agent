@@ -1,0 +1,17 @@
+{
+  "stage": "code-generation",
+  "unit": "u0-local-env",
+  "upstream_ids": ["NFR7.1", "NFR7.2", "NFR7.3", "NFR7.4", "NFR7.5", "NFR2.1", "NFR2.2", "NFR2.3", "NFR7.6", "NFR7.7"],
+  "coverage": [
+    { "id": "NFR7.1", "status": "OK", "target": "scripts/secrets-apply" },
+    { "id": "NFR7.2", "status": "OK", "target": ".github/workflows/ci.yml" },
+    { "id": "NFR7.3", "status": "N/A", "target": "EKS의 AWS Secrets Manager 주입은 U6의 몫. U0은 주입 지점을 scripts/secrets-apply 한 곳으로 모음" },
+    { "id": "NFR7.4", "status": "OK", "target": "scripts/secrets-apply" },
+    { "id": "NFR7.5", "status": "OK", "target": "docs/u0-environment.md" },
+    { "id": "NFR2.1", "status": "OK", "target": "deploy/platform/postgres/postgres.yaml" },
+    { "id": "NFR2.2", "status": "N/A", "target": "공유 토큰 확인은 U1의 실행 서비스 최소판 코드. U0은 secrets.env.example에 토큰 Secret 자리만 둠" },
+    { "id": "NFR2.3", "status": "OK", "target": "deploy/platform/service-accounts/serviceaccounts.yaml" },
+    { "id": "NFR7.6", "status": "OK", "target": "tools/aiops_env/secret_refs.py" },
+    { "id": "NFR7.7", "status": "OK", "target": "scripts/check-bedrock" }
+  ]
+}

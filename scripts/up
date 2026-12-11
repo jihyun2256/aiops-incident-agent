@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# U0 로컬 환경을 한 명령으로 올립니다 (WSL 에서 실행). (NFR11.1, NFR6.1)
+# 순서: 전제 확인, kind 클러스터, 네임스페이스와 ServiceAccount, Secret, ArgoCD, 플랫폼 Application, 대기.
+#
+# 사용법: scripts/up
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+CLUSTER_NAME="${AIOPS_CLUSTER_NAME:-aiops}"
+CONTEXT="kind-${CLUSTER_NAME}"
+SECRETS_FILE="${AIOPS_SECRETS_FILE:-$HOME/.aiops/secrets.env}"
+WAIT_SECONDS="${AIOPS_UP_WAIT_SECONDS:-1200}"
+
+log() { printf '[up] %s\n' "$*"; }
+die() { printf '[up] 오류: %s\n' "$*" >&2; exit 1; }
+
+# config/versions.yaml 에서 도구 버전을 읽는다 (한 줄 형식: "  이름: {version: "값", ...}")
+ver() {
+  local v
+  v="$(sed -n "s/^  $1: *{.*version: *\"\([^\"]*\)\".*/\1/p" config/versions.yaml | head -n 1)"
+  [ -n "$v" ] || die "config/versions.yaml 에서 $1 버전을 찾지 못했습니다."
+  printf '%s' "$v"
+}
+
+kc() { kubectl --context "$CONTEXT" "$@"; }
+
+# ---------- 1) 전제 확인 ----------
+log "1/7 전제 확인"
+for tool in kind kubectl docker base64; do
+  command -v "$tool" >/dev/null 2>&1 || die "필요한 도구가 없습니다: $tool"
+done
+
+# .wslconfig 의 메모리 상한(memory=8GB)을 확인한다 (NFR6.1)
+if command -v cmd.exe >/dev/null 2>&1; then
+  win_home="$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')"
+  wslconfig="$(wslpath "$win_home" 2>/dev/null || true)/.wslconfig"
+  if [ -f "$wslconfig" ] && grep -Eiq '^[[:space:]]*memory[[:space:]]*=[[:space:]]*8[[:space:]]*GB' "$wslconfig"; then
+    log ".wslconfig 메모리 상한 8GB 확인"
+  else
+    die ".wslconfig 에 memory=8GB 가 없습니다 ($wslconfig). 설정 후 'wsl --shutdown' 으로 재시작하세요."
+  fi
+else
+  log "경고: cmd.exe 를 찾지 못해 .wslconfig 를 확인하지 못했습니다 (WSL 이 아닌 환경)."
+fi
+
+# 비밀 값 파일: 존재와 권한 (환경 변수만 쓰는 경우는 secrets-apply 가 다시 검사한다)
+case "$SECRETS_FILE" in
+  /mnt/*) die "비밀 값 파일이 /mnt 아래에 있습니다: WSL 홈(~/.aiops/)으로 옮기세요." ;;
+esac
+[ -f "$SECRETS_FILE" ] || die "비밀 값 파일이 없습니다: $SECRETS_FILE (secrets.env.example 을 복사해 채우세요)."
+[ "$(stat -c '%a' "$SECRETS_FILE")" = "600" ] || die "비밀 값 파일 권한이 600 이 아닙니다: chmod 600 $SECRETS_FILE"
+
+# 저장소 주소 자리 표시자가 repoURL 줄에 남아 있으면 ArgoCD 가 저장소를 읽을 수 없다 (주석은 검사하지 않는다)
+if grep -rEq '^[[:space:]]*repoURL:.*example-owner' deploy/argocd; then
+  die "deploy/argocd 의 repoURL 에 example-owner 가 남아 있습니다. 실제 GitHub 저장소 주소로 바꾸고 main 에 병합한 뒤 다시 실행하세요."
+fi
+
+# ---------- 2) kind 클러스터 ----------
+log "2/7 kind 클러스터 생성 (Kubernetes $(ver kubernetes))"
+if kind get clusters 2>/dev/null | grep -qx "$CLUSTER_NAME"; then
+  log "클러스터 $CLUSTER_NAME 가 이미 있어 그대로 씁니다."
+else
+  kind create cluster --name "$CLUSTER_NAME" --config kind/kind-config.yaml \
+    --image "kindest/node:$(ver kubernetes)"
+fi
+
+# ---------- 3) 네임스페이스와 ServiceAccount ----------
+log "3/7 네임스페이스와 ServiceAccount"
+for ns in aiops argocd; do
+  kc create namespace "$ns" --dry-run=client -o yaml | kc apply -f - >/dev/null
+done
+kc apply -f deploy/platform/service-accounts/ >/dev/null
+
+# ---------- 4) Secret ----------
+log "4/7 Secret 생성 (scripts/secrets-apply)"
+AIOPS_KUBE_CONTEXT="$CONTEXT" "$ROOT/scripts/secrets-apply" --file "$SECRETS_FILE"
+
+# ---------- 5) ArgoCD ----------
+ARGOCD_VERSION="$(ver argocd)"
+log "5/7 ArgoCD $ARGOCD_VERSION 설치 (core 구성: 대시보드, dex, 알림 제외)"
+kc apply -n argocd --server-side --force-conflicts \
+  -f "https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/core-install.yaml" >/dev/null
+for extra in argocd-notifications-controller argocd-dex-server; do
+  if kc -n argocd get deployment "$extra" >/dev/null 2>&1; then
+    kc -n argocd scale deployment "$extra" --replicas=0 >/dev/null
+  fi
+done
+# 메모리 요청과 상한 (자원 배분 표 0.4GB): 컨트롤러 192Mi, repo-server 128Mi, redis 32Mi, appset 48Mi
+kc -n argocd set resources statefulset/argocd-application-controller --requests=memory=128Mi --limits=memory=192Mi >/dev/null
+kc -n argocd set resources deployment/argocd-repo-server --requests=memory=64Mi --limits=memory=128Mi >/dev/null
+kc -n argocd set resources deployment/argocd-redis --requests=memory=16Mi --limits=memory=32Mi >/dev/null
+kc -n argocd set resources deployment/argocd-applicationset-controller --requests=memory=24Mi --limits=memory=48Mi >/dev/null
+kc wait --for condition=established --timeout=120s crd/applications.argoproj.io >/dev/null
+
+# ---------- 6) 플랫폼 Application ----------
+log "6/7 최상위 Application(App-of-Apps) 적용"
+kc apply -f deploy/argocd/root-app.yaml >/dev/null
+
+# ---------- 7) 모든 Pod 가 정상이 될 때까지 대기 ----------
+log "7/7 Pod 정상 대기 (최대 ${WAIT_SECONDS}초)"
+deadline=$(( $(date +%s) + WAIT_SECONDS ))
+wait_for() { # 종류/이름 네임스페이스
+  local target="$1" ns="$2"
+  while ! kc -n "$ns" get "$target" >/dev/null 2>&1; do
+    [ "$(date +%s)" -lt "$deadline" ] || die "시간 초과: $ns/$target 가 만들어지지 않았습니다 (ArgoCD 동기화 확인)."
+    sleep 10
+  done
+  local left=$(( deadline - $(date +%s) ))
+  [ "$left" -gt 10 ] || left=10
+  kc -n "$ns" rollout status "$target" --timeout="${left}s" >/dev/null \
+    || die "$ns/$target 가 정상이 되지 않았습니다."
+  log "정상: $ns/$target"
+}
+for t in statefulset/postgres statefulset/prometheus statefulset/loki deployment/alertmanager \
+  deployment/kube-state-metrics deployment/alert-receiver daemonset/promtail; do
+  wait_for "$t" aiops
+done
+wait_for deployment/chaos-controller-manager chaos-mesh
+wait_for daemonset/chaos-daemon chaos-mesh
+for t in statefulset/argocd-application-controller deployment/argocd-repo-server; do
+  wait_for "$t" argocd
+done
+
+not_ready="$(kc get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{" "}{.status.phase}{" "}{.status.containerStatuses[*].ready}{"\n"}{end}' \
+  | grep -E '^(aiops|argocd|chaos-mesh)/' | grep -E 'false|Pending|Failed' || true)"
+[ -z "$not_ready" ] || die "정상이 아닌 Pod 가 있습니다:
+$not_ready"
+
+log "완료: 모든 플랫폼 Pod 가 정상입니다."
+cat <<'EOF'
+
+[다음 단계] 감시 대상 앱은 자동 동기화가 꺼져 있습니다. 사람이 처음에 한 번만 동기화하세요.
+  argocd app sync target-app --core
+  (argocd CLI 가 없으면: kubectl -n argocd annotate application target-app argocd.argoproj.io/refresh=hard)
+메모리 측정은 docs/u0-verification.md 의 절차를 따르세요.
+EOF

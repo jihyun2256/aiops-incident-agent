@@ -54,6 +54,14 @@
 
 
 
+
+
+
+
+
+
+- **Construction Verification Command**: .venv\Scripts\python.exe -m pytest tests/u0 -q --cov=tools/aiops_env
+
 ## Phase Progress
 <!-- Status values: Pending, Active, Verified, Skipped -->
 
@@ -114,7 +122,7 @@
 - **Current Stage**: functional-design
 - **Next Stage**: nfr-requirements
 - **Status**: Running
-- **Last Updated**: 2026-12-10T07:56:13Z
+- **Last Updated**: 2026-12-10T09:22:39Z
 
 ## Session Resume Point
 - **Last Completed Stage**: delivery-planning

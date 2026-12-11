@@ -1,1 +1,3 @@
 *.sh text eol=lf
+# 확장자 없는 스크립트와 PowerShell 스크립트도 LF로 고정한다 (WSL 실행이 CRLF 때문에 실패하지 않게)
+scripts/* text eol=lf

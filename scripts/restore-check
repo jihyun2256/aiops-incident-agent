@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# 백업과 복원이 되는지 시드 데이터로 한 번 확인합니다 (WSL 에서 실행). (NFR8.1)
+# 임시 데이터베이스 두 개를 만들고, 끝나면 지웁니다. 스키마를 남기지 않는 런타임 확인입니다.
+#
+# 사용법: scripts/restore-check
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+NAMESPACE="${AIOPS_NAMESPACE:-aiops}"
+KUBECTL=(kubectl)
+if [ -n "${AIOPS_KUBE_CONTEXT:-}" ]; then
+  KUBECTL+=(--context "$AIOPS_KUBE_CONTEXT")
+fi
+
+SEED_DB="aiops_restore_seed_$$"
+COPY_DB="aiops_restore_copy_$$"
+DUMP=""
+
+log() { printf '[restore-check] %s\n' "$*"; }
+fail() { printf '[restore-check] 실패: %s\n' "$*" >&2; exit 1; }
+
+psql_run() { # 데이터베이스 이름, 표준 입력으로 SQL
+  "${KUBECTL[@]}" -n "$NAMESPACE" exec -i postgres-0 -c postgres -- \
+    psql -U postgres -d "$1" -X -q -t -A -v ON_ERROR_STOP=1
+}
+
+cleanup() {
+  printf 'DROP DATABASE IF EXISTS %s;\nDROP DATABASE IF EXISTS %s;\n' "$SEED_DB" "$COPY_DB" \
+    | psql_run postgres >/dev/null 2>&1 || true
+  [ -z "$DUMP" ] || rm -f "$DUMP"
+}
+trap cleanup EXIT
+
+snapshot() { # 테이블 목록, 행 수, 거리 질의 결과를 한 트랜잭션 스냅샷에서 읽는다
+  psql_run "$1" <<'SQL'
+BEGIN ISOLATION LEVEL REPEATABLE READ;
+SELECT string_agg(table_name, ',' ORDER BY table_name) FROM information_schema.tables WHERE table_schema = 'public';
+SELECT (SELECT count(*) FROM seed_items) || ',' || (SELECT count(*) FROM seed_vectors);
+SELECT id FROM seed_vectors ORDER BY embedding <-> '[1,1,1]' LIMIT 1;
+COMMIT;
+SQL
+}
+
+log "1/5 시드 데이터 만들기"
+printf 'CREATE DATABASE %s;\n' "$SEED_DB" | psql_run postgres >/dev/null
+psql_run "$SEED_DB" >/dev/null <<'SQL'
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE TABLE seed_items (id int PRIMARY KEY, name text NOT NULL);
+CREATE TABLE seed_vectors (id int PRIMARY KEY, embedding vector(3) NOT NULL);
+INSERT INTO seed_items VALUES (1, 'a'), (2, 'b'), (3, 'c');
+INSERT INTO seed_vectors VALUES (1, '[1,1,1]'), (2, '[5,5,5]'), (3, '[9,9,9]');
+SQL
+before="$(snapshot "$SEED_DB")"
+
+log "2/5 덤프"
+DUMP_OUT="$("$ROOT/scripts/backup-db" restore-check "$SEED_DB")"
+DUMP="${DUMP_OUT#*저장: }"
+[ -s "$DUMP" ] || fail "덤프 파일이 비어 있습니다."
+
+log "3/5 복원"
+printf 'CREATE DATABASE %s;\n' "$COPY_DB" | psql_run postgres >/dev/null
+psql_run "$COPY_DB" >/dev/null <"$DUMP"
+
+log "4/5 비교"
+after="$(snapshot "$COPY_DB")"
+[ "$before" = "$after" ] || fail "복원본이 원본과 다릅니다.
+원본: $before
+복원본: $after"
+ext="$(printf "SELECT count(*) FROM pg_extension WHERE extname = 'vector';\n" | psql_run "$COPY_DB")"
+[ "$ext" = "1" ] || fail "복원본에 pgvector 확장이 없습니다."
+
+log "5/5 임시 데이터베이스와 덤프 삭제"
+log "성공: 테이블 목록, 행 수, pgvector 거리 질의가 모두 일치합니다."

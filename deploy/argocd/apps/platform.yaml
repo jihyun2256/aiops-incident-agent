@@ -1,0 +1,22 @@
+# 플랫폼 Application: deploy/platform 아래 모든 매니페스트를 자동 동기화합니다.
+# self-heal 과 prune 이 켜져 있어 클러스터에서 직접 바꾼 것은 저장소 상태로 되돌려집니다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/jihyun2256/aiops-incident-agent.git
+    targetRevision: main
+    path: deploy/platform
+    directory:
+      recurse: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: aiops
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: true

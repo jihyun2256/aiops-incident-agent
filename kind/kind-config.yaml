@@ -1,0 +1,8 @@
+# 단일 노드 kind 클러스터 설정입니다.
+# 노드 이미지(Kubernetes 버전)는 여기에 쓰지 않습니다. scripts/up 이 config/versions.yaml 의
+# kubernetes 버전을 --image 로 넘깁니다. (NFR11.1)
+# 호스트 폴더 마운트(extraMounts)는 넣지 않습니다. 저장소 데이터는 PVC 로만 둡니다. (NFR8.1)
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane

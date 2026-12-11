@@ -1,0 +1,16 @@
+# 평가 도구가 표에 없는 Secret(slack)을 볼륨으로 참조하는 잘못된 예시
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: evaluator
+spec:
+  template:
+    spec:
+      serviceAccountName: sa-evaluator
+      containers:
+        - name: evaluator
+          image: example/evaluator:placeholder
+      volumes:
+        - name: slack
+          secret:
+            secretName: slack

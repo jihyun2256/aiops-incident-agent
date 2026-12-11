@@ -1,0 +1,9 @@
+# 기본 수신처가 null 이 아닌 잘못된 예시
+route:
+  receiver: alert-receiver
+  group_wait: 5s
+receivers:
+  - name: "null"
+  - name: alert-receiver
+    webhook_configs:
+      - url: http://alert-receiver.aiops.svc:8080/alert

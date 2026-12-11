@@ -1,0 +1,1 @@
+.venv\Scripts\python.exe -m pytest tests/u0 -q --cov=tools/aiops_env
