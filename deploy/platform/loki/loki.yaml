@@ -129,6 +129,8 @@ data:
         pipeline_stages:
           - cri: {}
         relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: __host__
           - source_labels: [__meta_kubernetes_namespace]
             target_label: namespace
           - source_labels: [__meta_kubernetes_pod_name]
@@ -188,6 +190,13 @@ spec:
           image: grafana/promtail:3.3.2
           args:
             - -config.file=/etc/promtail/promtail.yaml
+          env:
+            # promtail 은 kubernetes_sd 에 spec.nodeName=$HOSTNAME 조건을 붙인다.
+            # 컨테이너의 기본 HOSTNAME 은 Pod 이름이라 대상이 0개가 되므로 노드 이름을 넣는다.
+            - name: HOSTNAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
           readinessProbe:
             httpGet:
               path: /ready
