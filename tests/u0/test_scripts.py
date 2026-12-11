@@ -43,6 +43,37 @@ def test_up_placeholder_check_looks_only_at_repo_url_lines():
             )
 
 
+def test_default_app_project_is_narrow_and_applied_before_root_app():
+    project = yaml.safe_load(
+        (ROOT / "deploy" / "argocd" / "default-project.yaml").read_text(encoding="utf-8")
+    )
+    assert project["kind"] == "AppProject"
+    assert project["metadata"]["name"] == "default"
+    spec = project["spec"]
+    assert spec["sourceRepos"] == [
+        "https://github.com/jihyun2256/aiops-incident-agent.git",
+        "https://charts.chaos-mesh.org",
+    ]
+    assert [d["server"] for d in spec["destinations"]] == ["https://kubernetes.default.svc"]
+
+    script = (SCRIPTS / "up").read_text(encoding="utf-8")
+    install = script.index("core-install.yaml")
+    project_apply = script.index("kc apply -f deploy/argocd/default-project.yaml")
+    root_apply = script.index("kc apply -f deploy/argocd/root-app.yaml")
+    assert install < project_apply < root_apply
+
+
+def test_up_sets_argocd_controller_memory_to_256Mi_512Mi():
+    script = (SCRIPTS / "up").read_text(encoding="utf-8")
+    line = next(
+        ln
+        for ln in script.splitlines()
+        if "statefulset/argocd-application-controller" in ln and "set resources" in ln
+    )
+    assert "--requests=memory=256Mi" in line
+    assert "--limits=memory=512Mi" in line
+
+
 def test_scripts_use_lf_and_secrets_apply_rejects_mnt_path():
     files = [p for p in SCRIPTS.iterdir() if p.is_file()]
     assert {p.name for p in files} >= {"up", "down", "secrets-apply", "backup-db", "restore-check"}

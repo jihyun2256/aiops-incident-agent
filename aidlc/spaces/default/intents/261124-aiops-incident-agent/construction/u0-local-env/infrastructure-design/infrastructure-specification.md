@@ -30,7 +30,7 @@ U0은 서비스 코드가 없는 환경 준비 Unit이라 로컬 kind 환경의 
 
 ### 자원 배분 (U0 환경 합계 5GB 이하 목표) [assumption]
 
-통과 기준은 Pod 합이 아니라 작업 관리자의 VmmemWSL 값(NFR6.2)이다. 그래서 아래 표에는 WSL2와 Docker 오버헤드 행을 따로 넣었다. 값은 설계 단계의 예상치이며 U0의 메모리 실측으로 확정한다. 합계 약 4.55GB로 5GB 기준에 약 0.45GB 여유가 있다.
+통과 기준은 Pod 합이 아니라 작업 관리자의 VmmemWSL 값(NFR6.2)이다. 그래서 아래 표에는 WSL2와 Docker 오버헤드 행을 따로 넣었다. 값은 설계 단계의 예상치이며 U0의 메모리 실측으로 확정한다. 합계 약 4.85GB로 5GB 기준에 약 0.15GB 여유가 있다.
 
 | 구성 | 메모리 예상 | 줄일 수 있는 방법 |
 |------|-------------|------------------|
@@ -41,10 +41,10 @@ U0은 서비스 코드가 없는 환경 준비 Unit이라 로컬 kind 환경의 
 | Alertmanager | 0.05GB | - |
 | kube-state-metrics | 0.05GB | - |
 | Loki와 로그 수집기 (1일 보관) | 0.35GB | 로그 수집 대상을 줄임 |
-| ArgoCD (알림, 대시보드 등 불필요한 구성 요소 제외) | 0.4GB | 구성 요소를 더 줄임 |
+| ArgoCD (알림, 대시보드 등 불필요한 구성 요소 제외) | 0.7GB (상한 합계 720Mi: 컨트롤러 512Mi, repo-server 128Mi, redis 32Mi, applicationset 48Mi) | 구성 요소를 더 줄임. 컨트롤러는 192Mi 상한에서 OOMKilled가 반복되어 512Mi로 올림 |
 | Chaos Mesh (컨트롤러와 데몬만, 대시보드 제외) | 0.3GB | 필요한 실험 종류만 설치 |
 | 감시 대상 앱 | 1.2GB (기존 MSA 또는 Online Boutique, 시나리오에 필요한 서비스만) | 필요한 서비스만 띄움, Online Boutique로 전환 |
-| 합계 | 약 4.55GB | 5GB 초과 시 NFR6.3 절차(관측 보존과 한도 축소 또는 Online Boutique 전환) |
+| 합계 | 약 4.85GB | 5GB 초과 시 NFR6.3 절차(관측 보존과 한도 축소 또는 Online Boutique 전환) |
 
 수집기는 Prometheus가 cAdvisor로 Pod 메모리를, kube-state-metrics로 Pod 상태를 읽는다. node-exporter는 설치하지 않는다(메모리 절약, 노드 전체 메모리는 VmmemWSL을 사람이 읽는 것으로 대신).
 
