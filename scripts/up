@@ -87,12 +87,17 @@ for extra in argocd-notifications-controller argocd-dex-server; do
     kc -n argocd scale deployment "$extra" --replicas=0 >/dev/null
   fi
 done
-# 메모리 요청과 상한 (자원 배분 표 0.4GB): 컨트롤러 192Mi, repo-server 128Mi, redis 32Mi, appset 48Mi
-kc -n argocd set resources statefulset/argocd-application-controller --requests=memory=128Mi --limits=memory=192Mi >/dev/null
+# 메모리 요청과 상한 (자원 배분 표 0.7GB): 컨트롤러 256Mi/512Mi, repo-server 64Mi/128Mi, redis 16Mi/32Mi, appset 24Mi/48Mi
+kc -n argocd set resources statefulset/argocd-application-controller --requests=memory=256Mi --limits=memory=512Mi >/dev/null
 kc -n argocd set resources deployment/argocd-repo-server --requests=memory=64Mi --limits=memory=128Mi >/dev/null
 kc -n argocd set resources deployment/argocd-redis --requests=memory=16Mi --limits=memory=32Mi >/dev/null
 kc -n argocd set resources deployment/argocd-applicationset-controller --requests=memory=24Mi --limits=memory=48Mi >/dev/null
 kc wait --for condition=established --timeout=120s crd/applications.argoproj.io >/dev/null
+kc wait --for condition=established --timeout=120s crd/appprojects.argoproj.io >/dev/null
+
+# core-install 에는 argocd-server 가 없어 default AppProject 가 자동으로 만들어지지 않는다.
+# 최상위 Application 이 참조하는 프로젝트이므로 그것을 적용하기 전에 먼저 만든다.
+kc apply -f deploy/argocd/default-project.yaml >/dev/null
 
 # ---------- 6) 플랫폼 Application ----------
 log "6/7 최상위 Application(App-of-Apps) 적용"

@@ -1,0 +1,21 @@
+# default AppProject. ArgoCD core-install 은 argocd-server 가 없어 이 프로젝트를 자동으로 만들지 않으므로
+# scripts/up 이 ArgoCD 설치 직후, 최상위 Application 적용 전에 이 파일을 직접 적용합니다.
+# (deploy/argocd/apps 밖에 두어 최상위 Application 이 관리하지 않습니다.)
+# 저장소 주소를 옮기면 sourceRepos 도 함께 고치세요.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd
+spec:
+  description: AIOps 로컬 환경 기본 프로젝트 (이 저장소와 Chaos Mesh 차트 저장소만 허용)
+  sourceRepos:
+    - https://github.com/jihyun2256/aiops-incident-agent.git
+    - https://charts.chaos-mesh.org
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*"
+  # Chaos Mesh 차트와 플랫폼 매니페스트가 CRD, ClusterRole, Namespace 같은 클러스터 범위 자원을 만든다.
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"

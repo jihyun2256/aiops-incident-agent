@@ -9,7 +9,7 @@ U0는 서비스 코드가 없는 환경 준비 Unit입니다. Windows의 WSL2 �
 | 도구 버전 | `config/versions.yaml` | 버전의 유일한 기준. 온라인 확인 없이 정했으므로 U0 확인에서 검증 |
 | kind 설정 | `kind/kind-config.yaml` | 단일 노드, 호스트 폴더 마운트 없음 |
 | 플랫폼 매니페스트 | `deploy/platform/` | ArgoCD가 자동 동기화(self-heal, prune) |
-| ArgoCD Application | `deploy/argocd/` | 최상위 Application과 플랫폼, Chaos Mesh, 감시 대상 앱 |
+| ArgoCD Application | `deploy/argocd/` | 최상위 Application과 플랫폼, Chaos Mesh, 감시 대상 앱. `default-project.yaml`은 default AppProject(core-install에는 자동 생성이 없어 `up`이 최상위 Application 앞에 적용. 허용 저장소는 이 저장소와 Chaos Mesh 차트 저장소, 대상은 이 클러스터) |
 | 감시 대상 앱 자리 | `deploy/target-app/` | 자동 동기화 끔. 사람이 처음 한 번 동기화 |
 | 비밀 값 표 | `config/secret-map.yaml` | `security-design.md` 표와 같은 내용 |
 | 스크립트 | `scripts/` | WSL bash 스크립트와 Windows용 `measure-memory.ps1` |
@@ -100,4 +100,4 @@ Alertmanager가 수신 Pod(U1 이후에는 에이전트)로 보내는 웹훅(계
 
 ## 메모리 예산
 
-자원 배분 표(`infrastructure-specification.md`)의 합계 약 4.55GB를 기준으로 모든 Pod에 메모리 요청과 상한을 둡니다. ArgoCD는 `up`이 설치 뒤 `kubectl set resources`로 상한(컨트롤러 192Mi, repo-server 128Mi, redis 32Mi, applicationset 48Mi)을 설정하고, Chaos Mesh는 Application의 Helm 값으로 설정합니다. 통과 기준은 VmmemWSL 5GB 이하이며 실측으로 확정합니다.
+자원 배분 표(`infrastructure-specification.md`)의 합계 약 4.85GB를 기준으로 모든 Pod에 메모리 요청과 상한을 둡니다. ArgoCD는 `up`이 설치 뒤 `kubectl set resources`로 요청과 상한(컨트롤러 256Mi/512Mi, repo-server 64Mi/128Mi, redis 16Mi/32Mi, applicationset 24Mi/48Mi, 상한 합계 720Mi)을 설정하고, Chaos Mesh는 Application의 Helm 값으로 설정합니다. 컨트롤러는 192Mi 상한에서 시작 직후 OOMKilled로 재시작을 반복해 512Mi로 올렸으며, 이에 따라 ArgoCD 행이 0.4GB에서 0.7GB가 되어 합계는 약 4.85GB입니다. 통과 기준은 VmmemWSL 5GB 이하이며 실측으로 확정합니다.
