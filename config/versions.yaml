@@ -16,3 +16,5 @@ tools:
   loki: {version: "3.3.2", image: "grafana/loki"}
   promtail: {version: "3.3.2", image: "grafana/promtail"}
   alert-receiver: {version: "3.12-alpine", image: "python"}
+  # Bedrock 기본 모델(교차 리전 추론 프로필 ID). scripts/check-bedrock 의 기본값과 같아야 하며 pytest 가 검사합니다.
+  bedrock-model: {version: "us.anthropic.claude-haiku-4-5-20251001-v1:0"}

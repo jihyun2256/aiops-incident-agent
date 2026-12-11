@@ -52,8 +52,8 @@ esac
 [ -f "$SECRETS_FILE" ] || die "비밀 값 파일이 없습니다: $SECRETS_FILE (secrets.env.example 을 복사해 채우세요)."
 [ "$(stat -c '%a' "$SECRETS_FILE")" = "600" ] || die "비밀 값 파일 권한이 600 이 아닙니다: chmod 600 $SECRETS_FILE"
 
-# 저장소 주소 자리 표시자가 남아 있으면 ArgoCD 가 저장소를 읽을 수 없다
-if grep -rq 'example-owner' deploy/argocd; then
+# 저장소 주소 자리 표시자가 repoURL 줄에 남아 있으면 ArgoCD 가 저장소를 읽을 수 없다 (주석은 검사하지 않는다)
+if grep -rEq '^[[:space:]]*repoURL:.*example-owner' deploy/argocd; then
   die "deploy/argocd 의 repoURL 에 example-owner 가 남아 있습니다. 실제 GitHub 저장소 주소로 바꾸고 main 에 병합한 뒤 다시 실행하세요."
 fi
 

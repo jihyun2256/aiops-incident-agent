@@ -22,7 +22,7 @@ U0는 서비스 코드가 없는 환경 준비 Unit입니다. Windows의 WSL2 �
 1. Windows 사용자 폴더의 `.wslconfig`에 `memory=8GB`를 넣고 `wsl --shutdown`으로 재시작합니다. `up`이 이 값을 확인합니다.
 2. WSL에 `kind`, `kubectl`, `docker`, `aws`(Bedrock 확인용)를 설치합니다.
 3. `secrets.env.example`을 WSL 홈의 `~/.aiops/secrets.env`로 복사하고 `chmod 600` 한 뒤 값을 채웁니다. 이 파일은 저장소에 두지 않습니다(`/mnt/c` 아래이면 거부됩니다).
-4. `deploy/argocd/`의 `repoURL`에 있는 `example-owner`를 실제 GitHub 사용자로 바꾸고 `main`에 병합합니다. 저장소는 공개이므로 접근 정보는 필요 없습니다. 바꾸기 전에는 `up`이 실행을 거부합니다.
+4. `deploy/argocd/`의 `repoURL`은 `https://github.com/jihyun2256/aiops-incident-agent.git`입니다. ArgoCD는 이 저장소의 `main`을 보므로 변경은 `main`에 병합해야 반영됩니다. 저장소는 공개이므로 접근 정보는 필요 없습니다. `up`은 `deploy/argocd`에 `example-owner`가 남아 있으면 실행을 거부합니다.
 
 ## Python 가상 환경(설정 검증 도구와 테스트)
 
@@ -48,7 +48,7 @@ WSL에서 이 도구를 실행하려면 WSL 안에서 따로 가상 환경(예: 
 | `scripts/secrets-apply [--file <경로>]` | 환경 변수 또는 `~/.aiops/secrets.env`에서 값을 읽어 Secret 생성. 값은 출력하지 않음 |
 | `scripts/backup-db <label>` | PostgreSQL pg_dump를 `~/.aiops/backups/<시각>-<label>.sql`로 저장(최근 20개 보관, `AIOPS_BACKUP_KEEP`로 변경) |
 | `scripts/restore-check` | 시드 데이터로 백업과 복원을 한 번 확인하고 임시 데이터베이스를 지움 |
-| `scripts/check-bedrock` | Bedrock us-east-1 모델 한 번 호출, 20초 이내 응답 확인(응답 본문은 출력하지 않음) |
+| `scripts/check-bedrock` | Bedrock us-east-1에서 기본 모델(Claude Haiku 4.5 추론 프로필)을 `InvokeModel`로 한 번 호출, 20초 이내 응답 확인(응답 본문은 출력하지 않음) |
 | `scripts/check-secret-refs` | 서비스 Pod의 Secret 참조 점검 |
 | `scripts/measure-memory.ps1` | Windows PowerShell에서 VmmemWSL 메모리를 5초 간격으로 기록하고 요약 |
 
@@ -63,6 +63,22 @@ WSL에서 이 도구를 실행하려면 WSL 안에서 따로 가상 환경(예: 
 ### 로그 조회
 
 Grafana는 없습니다. Loki HTTP API(`/loki/api/v1/query_range`) 또는 logcli로 조회합니다.
+
+## Bedrock 모델과 IAM 정책 범위
+
+기본 모델은 Claude Haiku 4.5이며 ID는 `us.anthropic.claude-haiku-4-5-20251001-v1:0`입니다. 이 값은 `config/versions.yaml`의 `bedrock-model`과 `scripts/check-bedrock`의 기본값이 같으며 pytest가 둘이 같은지 검사합니다. `check-bedrock`은 `aws bedrock-runtime invoke-model`(InvokeModel)로 Anthropic Messages 형식의 본문(`anthropic_version: bedrock-2023-05-31`)을 보냅니다. Converse는 쓰지 않습니다.
+
+이 ID는 `us.` 접두어가 붙은 교차 리전 추론 프로필입니다. 호출은 us-east-1에서 시작하고 Bedrock이 us-east-1, us-east-2, us-west-2 중 한 곳으로 보냅니다. 그래서 IAM 정책은 추론 프로필과 세 리전의 기반 모델을 모두 허용해야 합니다. 하나라도 빠지면 호출이 라우팅된 리전에 따라 간헐적으로 AccessDenied가 됩니다.
+
+| 항목 | 값 |
+|------|-----|
+| 허용 동작 | `bedrock:InvokeModel` (스트리밍을 쓰면 `bedrock:InvokeModelWithResponseStream` 추가). 그 밖의 Bedrock 동작은 허용하지 않음 |
+| 추론 프로필 ARN | `arn:aws:bedrock:us-east-1:<계정 ID>:inference-profile/us.anthropic.claude-haiku-4-5-20251001-v1:0` |
+| 기반 모델 ARN (us-east-1) | `arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0` |
+| 기반 모델 ARN (us-east-2) | `arn:aws:bedrock:us-east-2::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0` |
+| 기반 모델 ARN (us-west-2) | `arn:aws:bedrock:us-west-2::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0` |
+
+`<계정 ID>`는 자리 표시입니다. 저장소는 공개이므로 실제 계정 번호를 이 문서나 정책 파일에 적지 않고, 정책은 계정에서 따로 만듭니다.
 
 ## 알려진 한계
 

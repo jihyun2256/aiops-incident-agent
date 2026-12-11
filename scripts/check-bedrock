@@ -9,7 +9,7 @@
 set -euo pipefail
 
 REGION="${AIOPS_BEDROCK_REGION:-us-east-1}"
-MODEL_ID="${AIOPS_BEDROCK_MODEL_ID:-us.anthropic.claude-3-5-haiku-20241022-v1:0}"
+MODEL_ID="${AIOPS_BEDROCK_MODEL_ID:-us.anthropic.claude-haiku-4-5-20251001-v1:0}"
 LIMIT_SECONDS=20
 NAMESPACE="${AIOPS_NAMESPACE:-aiops}"
 

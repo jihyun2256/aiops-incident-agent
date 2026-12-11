@@ -9,7 +9,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/example-owner/aiops.git
+    repoURL: https://github.com/jihyun2256/aiops-incident-agent.git
     targetRevision: main
     path: deploy/target-app
   destination:

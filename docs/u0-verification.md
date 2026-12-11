@@ -21,7 +21,7 @@
 | Prometheus / Alertmanager | v3.0.1 / v0.27.0 | | | |
 | kube-state-metrics | v2.14.0 | | | |
 | Loki / Promtail | 3.3.2 / 3.3.2 | | | |
-| Bedrock 모델 ID (`check-bedrock` 기본값) | us.anthropic.claude-3-5-haiku-20241022-v1:0 | | | |
+| Bedrock 모델 ID (`check-bedrock` 기본값) | us.anthropic.claude-haiku-4-5-20251001-v1:0 | | | |
 
 ## 1. 환경 재생성 (NFR11.1)
 
