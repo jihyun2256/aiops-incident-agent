@@ -60,6 +60,8 @@
 
 
 
+- **Construction Verification Command**: .venv\Scripts\python.exe -m pytest tests/u0 -q --cov=tools/aiops_env
+
 ## Phase Progress
 <!-- Status values: Pending, Active, Verified, Skipped -->
 

@@ -26,10 +26,6 @@
     { "path": "tools/aiops_env/routing.py" },
     { "path": "tools/aiops_env/secret_refs.py" },
     { "path": "tools/aiops_env/versions.py" },
-    { "path": "tools/aiops_env.egg-info/PKG-INFO" },
-    { "path": "tools/aiops_env.egg-info/SOURCES.txt" },
-    { "path": "tools/aiops_env.egg-info/dependency_links.txt" },
-    { "path": "tools/aiops_env.egg-info/requires.txt" },
-    { "path": "tools/aiops_env.egg-info/top_level.txt" }
+    { "path": ".gitignore" }
   ]
 }

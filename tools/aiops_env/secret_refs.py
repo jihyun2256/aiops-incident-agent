@@ -64,7 +64,13 @@ def check_secret_refs(deploy_dir: str | Path, secret_map: dict[str, Any]) -> lis
             if secret in admin:
                 if workload not in admin[secret] or account in service_accounts:
                     errors.append(f"{where} 는 관리자 Secret '{secret}' 을 참조할 수 없습니다.")
-            elif account in service_accounts and account not in allowed.get(secret, []):
+            elif secret in allowed:
+                if account not in allowed[secret]:
+                    shown = account or "serviceAccountName 없음"
+                    errors.append(
+                        f"{where} ({shown}) 는 표에 없는 Secret '{secret}' 을 참조합니다."
+                    )
+            elif account in service_accounts:
                 errors.append(f"{where} ({account}) 는 표에 없는 Secret '{secret}' 을 참조합니다.")
     return errors
 

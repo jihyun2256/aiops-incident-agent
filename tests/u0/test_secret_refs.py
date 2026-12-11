@@ -20,5 +20,11 @@ def test_detects_secret_not_in_table():
     assert "slack" in errors[0]
 
 
+def test_detects_service_pod_without_service_account():
+    errors = check_secret_refs(DATA / "secret-refs-no-serviceaccount", SECRET_MAP)
+    assert len(errors) == 1
+    assert "executor-db" in errors[0]
+
+
 def test_accepts_manifests_that_follow_the_table():
     assert check_secret_refs(DATA / "secret-refs-ok", SECRET_MAP) == []
