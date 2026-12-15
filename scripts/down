@@ -8,6 +8,13 @@ set -euo pipefail
 
 CLUSTER_NAME="${AIOPS_CLUSTER_NAME:-aiops}"
 
+# Docker 에 연결할 수 없으면 kind 가 클러스터를 보지 못한다. "클러스터 없음" 으로 착각하지 않도록 오류로 끝낸다.
+if ! docker info >/dev/null 2>&1; then
+  printf '[down] 오류: Docker 에 연결할 수 없어 클러스터를 확인하지 못했습니다. 아무것도 지우지 않았습니다.\n' >&2
+  printf '[down] Docker Desktop 을 실행하고 Engine running 을 확인한 뒤 다시 실행하세요.\n' >&2
+  exit 1
+fi
+
 if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER_NAME"; then
   printf '[down] 클러스터 %s 가 없습니다. 할 일이 없습니다.\n' "$CLUSTER_NAME"
   exit 0

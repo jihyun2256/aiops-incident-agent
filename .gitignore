@@ -46,6 +46,9 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 
+# 메모리 측정 결과
+measure-*.csv
+
 # 백업
 backups/
 *.dump
