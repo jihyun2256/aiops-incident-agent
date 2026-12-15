@@ -1,6 +1,6 @@
 # U0 확인 절차와 결과 기록
 
-사람이 직접 실행하는 절차입니다. 이 단계에서는 클러스터를 만들거나 AWS를 호출하지 않았으므로 아래 표는 모두 비어 있습니다. 결과는 실행한 사람이 채웁니다.
+사람이 직접 실행하는 절차입니다. 0단계와 1단계 첫 `up`은 2026-12-11에, 1단계 `down` 후 `up`과 2단계 유휴 측정은 2026-12-14에 사람이 직접 확인한 결과를 채웠습니다. 2단계의 시나리오 (a) 측정과 3~8단계는 아직 실행하지 않아 비어 있습니다. 결과는 실행한 사람이 채웁니다.
 
 **먼저 할 일**: `config/versions.yaml`의 버전은 온라인 확인 없이 정했습니다. 아래 0번에서 각 버전이 실제로 존재하고 서로 호환되는지 확인하고, 바꿨다면 `deploy/`의 이미지 태그와 `deploy/argocd/apps/chaos-mesh.yaml`의 차트 버전도 같은 값으로 고친 뒤 `.venv\Scripts\python.exe -m pytest tests/u0 -q`(가상 환경은 `docs/u0-environment.md`의 "Python 가상 환경" 참고)가 통과하는지 봅니다.
 
@@ -14,7 +14,10 @@
 
 | 도구 | versions.yaml 값 | 존재 확인 | 호환 확인 | 바꾼 값 |
 |------|------------------|-----------|-----------|---------|
-| kind / Kubernetes 노드 이미지 | v0.25.0 / v1.31.2 | | | |
+| kind / Kubernetes 노드 이미지 | v0.25.0 / v1.31.2 | kind v0.25.0, kubectl v1.31.2 확인 (2026-12-11) | | |
+| helm | (versions.yaml 값 없음) | v3.22.2 확인 (2026-12-11) | | |
+| docker 서버 | (versions.yaml 값 없음) | linux/amd64 확인 (2026-12-11) | | |
+| WSL 메모리 | 기록만 | total 7.8Gi 확인 (2026-12-11) | | |
 | PostgreSQL pgvector 이미지 | 0.8.0-pg16 | | | |
 | ArgoCD (core-install) | v2.13.2 | | | |
 | Chaos Mesh 차트 | 2.7.0 | | | |
@@ -30,8 +33,16 @@
 
 | 항목 | 기준 | 결과 | 날짜 |
 |------|------|------|------|
-| 첫 `up` | 모든 Pod 정상 | | |
-| `down` 후 `up` | 한 명령으로 모든 Pod 정상 | | |
+| 첫 `up` | 모든 Pod 정상 | 최종 실행에서 "모든 플랫폼 Pod 가 정상입니다" 확인 (아래 비고의 문제 5건을 고친 뒤) | 2026-12-11 |
+| `down` 후 `up` | 한 명령으로 모든 Pod 정상 | 통과. `down` 후 `up`을 실행해 "모든 플랫폼 Pod 가 정상입니다"로 완료, 소요 약 10분. 완료 직후 모든 Pod의 AGE가 10분 이내(이전 클러스터는 3d)라 재생성을 확인함. 새 클러스터라 이미지를 다시 받아 대기가 길었음(loki 이미지 약 3분). chaos-mesh는 첫 배포 중 ReplicaSet이 3번 교체된 뒤 안정됨 | 2026-12-14 |
+
+비고: `bash scripts/up`을 반복 실행하며 발견해 고친 문제 5건입니다.
+
+1. Bedrock 모델 ID 수정
+2. `example-owner` 검사가 `repoURL` 줄만 보도록 수정
+3. default AppProject 설정 수정
+4. ArgoCD 컨트롤러 OOM 해결 (메모리 요청/한도 조정)
+5. promtail의 HOSTNAME 문제 수정
 
 ## 2. 메모리와 디스크 (NFR6.1, NFR6.2, NFR6.4)
 
@@ -39,13 +50,21 @@
 
 | 항목 | 기준 | 측정값 | 판정 |
 |------|------|--------|------|
-| VmmemWSL 유휴 최대 | 5120MB 이하 | | |
-| VmmemWSL 시나리오 (a) 주입 중 최대 | 5120MB 이하 | | |
-| Windows 메모리 여유 | 기록만 | | - |
-| WSL2 가상 디스크 사용량 | 기록만 | | - |
-| 호스트 C: 남은 디스크 | 10GB 이상 | | |
-| Pod 메모리 합계 알림(4.5GB) 발생 여부 | 기록만 | | - |
-| cAdvisor 지표 수집 여부 | 수집됨(아니면 `kubectl top`으로 대체) | | |
+| VmmemWSL 유휴 최대 | 5120MB 이하 | 2153MB (2026-12-14, `up` 완료 10분 후, 20회 측정) | 통과 |
+| VmmemWSL 시나리오 (a) 주입 중 최대 | 5120MB 이하 | 미실행(대상 앱이 없음. 8단계 이후 측정) | |
+| Windows 메모리 여유 | 기록만 | 2302MB / 전체 16116MB | - |
+| WSL2 가상 디스크 사용량 | 기록만 | docker_data.vhdx 11.95GB, docker-desktop ext4.vhdx 0.09GB, Ubuntu 배포판 AppData\Local\wsl\{배포판 ID}\ext4.vhdx 3.02GB (2026-12-14 재측정에서 확인) | - |
+| 호스트 C: 남은 디스크 | 10GB 이상 | 31.2GB | 통과 |
+| Pod 메모리 합계 알림(4.5GB) 발생 여부 | 기록만 | 미실행(대상 앱이 없음). 유휴 합계 약 1349MB로 기준 4.5GB 대비 여유 있음 | - |
+| cAdvisor 지표 수집 여부 | 수집됨(아니면 `kubectl top`으로 대체) | 수집됨. `kubectl top pods -A`는 "Metrics API not available"(metrics-server 미설치, 예상된 결과)이라 아래 대체 절차로 확인 | 통과 |
+
+네임스페이스별 Pod 메모리(유휴, 2026-12-14, MB): kube-system 676, argocd 351, aiops 276, chaos-mesh 37, local-path-storage 8, 합계 약 1349.
+
+**`kubectl top` 대체 절차**: metrics-server가 없으므로 Prometheus에서 네임스페이스별 `container_memory_working_set_bytes` 합계를 조회합니다. 결과 값의 단위는 바이트입니다.
+
+```
+kubectl -n aiops exec statefulset/prometheus -- wget -qO- 'http://localhost:9090/api/v1/query?query=sum%20by%20(namespace)(container_memory_working_set_bytes%7Bcontainer!%3D%22%22%7D)'
+```
 
 ## 3. 백업과 복원 (NFR8.1)
 
@@ -53,8 +72,8 @@
 
 | 항목 | 기준 | 결과 | 날짜 |
 |------|------|------|------|
-| `restore-check` | 목록, 행 수, pgvector 질의 일치 | | |
-| `backup-db` 저장 파일 | 파일 생성, 권한 600 | | |
+| `restore-check` | 목록, 행 수, pgvector 질의 일치 | 통과. 새 클러스터에서 테이블 목록, 행 수, pgvector 거리 질의 일치, 종료 코드 0. 재생성 전 클러스터에서도 같은 결과 | 2026-12-14 |
+| `backup-db` 저장 파일 | 파일 생성, 권한 600 | 통과. `backup-db u0-check` 종료 코드 0, `~/.aiops/backups/`에 파일 생성, 폴더 700, 파일 600 | 2026-12-14 |
 
 ## 4. Bedrock 호출 (NFR1.2, NFR7.7)
 
@@ -62,10 +81,10 @@
 
 | 항목 | 기준 | 결과 |
 |------|------|------|
-| 모델 ID | 기록 | |
-| 소요 시간 | 20초 이내 | |
-| 성공 여부 | 성공 | |
-| IAM 정책 | 모델 호출 권한만(`bedrock:InvokeModel` 등) | |
+| 모델 ID | 기록 | us.anthropic.claude-haiku-4-5-20251001-v1:0 (리전 us-east-1, 2026-12-14) | |
+| 소요 시간 | 20초 이내 | 4.6초 (통과) | |
+| 성공 여부 | 성공 | 성공, `bash scripts/check-bedrock` 종료 코드 0 | |
+| IAM 정책 | 모델 호출 권한만(`bedrock:InvokeModel` 등) | 충족. Bedrock 전용 IAM 사용자, 허용 권한은 `bedrock:InvokeModel`만. 리소스는 교차 리전 추론 프로필 1개와 us-east-1, us-east-2, us-west-2의 Haiku 4.5 파운데이션 모델 ARN 3개 (2026-12-14) |
 
 ## 5. 알림 지연 (NFR1.1)
 
@@ -73,11 +92,13 @@
 
 | 회차 | startsAt | arrivedAt | 지연(초) | 10초 이내 |
 |------|----------|-----------|----------|-----------|
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
-| 5 | | | | |
+| 1 | (기록 안 함) | (기록 안 함) | 5.50 | 예 |
+| 2 | (기록 안 함) | (기록 안 함) | 5.57 | 예 |
+| 3 | (기록 안 함) | (기록 안 함) | 5.64 | 예 |
+| 4 | (기록 안 함) | (기록 안 함) | 5.73 | 예 |
+| 5 | (기록 안 함) | (기록 안 함) | 5.83 | 예 |
+
+결과: 통과(5회 모두 10초 이내, 2026-12-14). 지연은 `arrivedAt - startsAt`이며 `group_wait` 5s와 일치합니다. 회차 사이에 180초 기다렸고, 매 회차 `alert-path-test-switch` ConfigMap을 지웠으며 지금은 남아 있지 않습니다.
 
 ## 6. 권한 확인 (NFR7.6)
 
@@ -89,22 +110,22 @@ kubectl auth can-i get secret/postgres-admin --as=system:serviceaccount:aiops:sa
 
 | ServiceAccount | 기준 | 결과 |
 |----------------|------|------|
-| sa-agent | no | |
-| sa-executor | no | |
-| sa-evaluator | no | |
-| `scripts/check-secret-refs` | 통과 | |
-| 로그와 화면에 비밀 값이 나오지 않음 | `secrets-apply` 출력 확인 | |
+| sa-agent | no | no (통과, 2026-12-15. ServiceAccount 존재 확인) |
+| sa-executor | no | no (통과, 2026-12-15. ServiceAccount 존재 확인) |
+| sa-evaluator | no | no (통과, 2026-12-15. ServiceAccount 존재 확인) |
+| `scripts/check-secret-refs` | 통과 | 통과. "통과: Secret 참조가 표와 일치합니다", 종료 코드 0 (2026-12-15) |
+| 로그와 화면에 비밀 값이 나오지 않음 | `secrets-apply` 출력 확인 | 통과. `secrets-apply` 재실행 출력에 Secret 이름과 키 이름만 나오고 비밀 값은 나오지 않음 (2026-12-15) |
 
 ## 7. 저장소 설정 (NFR7.2, NFR9.1)
 
 | 항목 | 기준 | 결과 | 날짜 |
 |------|------|------|------|
-| secret scanning push protection | 켜짐(설정 화면 확인). 못 켜면 로컬 pre-commit 비밀 값 검사를 쓰고 기록 | | |
+| secret scanning push protection | 켜짐(설정 화면 확인). 못 켜면 로컬 pre-commit 비밀 값 검사를 쓰고 기록 | 통과. GitHub 설정 화면에서 켜짐 확인 | 2026-12-15 |
 | 첫 PR에서 CI 통과 | `ci` 워크플로의 `lint-test`와 `secret-scan` 통과 | | |
 | 브랜치 보호(Rulesets) | 첫 CI 통과 뒤 `lint-test`를 필수 검사로 지정. 못 쓰면 사람이 병합 전 CI 통과 확인 | | |
-| 태그 갱신 방식 결정 | 1) 우회 허용 주체 2) 태그 갱신 PR 자동 병합 3) `deploy` 브랜치(팀 방식 변경이라 사람이 결정). 가능한 방식과 이유 기록 | | |
+| 태그 갱신 방식 결정 | 1) 우회 허용 주체 2) 태그 갱신 PR 자동 병합 3) `deploy` 브랜치(팀 방식 변경이라 사람이 결정). 가능한 방식과 이유 기록 | (U1) U1 이미지 게시 워크플로를 만들 때 결정 | |
 | GHCR 공개 전환 | U1의 첫 이미지 게시 때 패키지 가시성을 공개로 변경 | (U1) | |
-| `repoURL` 실제 값으로 교체 | `example-owner` 없음 | | |
+| `repoURL` 실제 값으로 교체 | `example-owner` 없음 | 통과. `example-owner` 없음, `up`의 placeholder 검사가 같은 값을 확인 | 2026-12-15 |
 
 ## 8. 로그 조회와 대상 앱
 

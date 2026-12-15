@@ -82,6 +82,10 @@ Grafana는 없습니다. Loki HTTP API(`/loki/api/v1/query_range`) 또는 logcli
 
 ## 알려진 한계
 
+### PC 재시작 후에는 Docker Desktop을 먼저 실행
+
+PC를 재시작한 뒤에는 Docker Desktop을 먼저 실행하고 Engine running 표시를 확인한 다음 `scripts/up`을 실행합니다. Docker Desktop이 꺼진 상태에서는 `scripts/down`이 "클러스터 없음"으로 끝나고 `scripts/up`이 실패합니다.
+
 ### 로컬에서는 NetworkPolicy가 강제되지 않음
 
 kind의 기본 네트워크는 NetworkPolicy를 강제하지 않습니다. EKS에서는 강제합니다. 로컬에서는 다음으로 보완합니다. 실행 서비스의 공유 토큰(NFR2.2), 서비스별 계정과 Secret 분리(NFR7.6, NFR2.3), 실행 서비스의 Decision 재확인(계약 C3). 실행 서비스는 ClusterIP로만 노출하며 NodePort, LoadBalancer, Ingress를 만들지 않습니다.

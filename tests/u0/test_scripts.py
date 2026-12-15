@@ -22,6 +22,50 @@ def _bash_works() -> bool:
     return result.returncode == 0
 
 
+def test_powershell_scripts_have_utf8_bom():
+    # BOM 이 없으면 Windows PowerShell 5.1 이 CP949 로 읽어 한글이 깨진다.
+    ps1_files = list(SCRIPTS.glob("*.ps1"))
+    assert ps1_files, "scripts/ 에 ps1 파일이 없습니다"
+    for path in ps1_files:
+        assert path.read_bytes().startswith(b"\xef\xbb\xbf"), f"{path.name}: UTF-8 BOM 이 없습니다"
+
+
+def test_measure_memory_lists_distro_disks():
+    # Ubuntu 같은 배포판 디스크는 레지스트리 BasePath 로 찾는다.
+    text = (SCRIPTS / "measure-memory.ps1").read_text(encoding="utf-8-sig")
+    assert "CurrentVersion\\Lxss" in text and "BasePath" in text
+
+
+def _run_down(docker_exit_code: int) -> subprocess.CompletedProcess:
+    # docker 와 kind 를 셸 함수로 바꿔 끼워 실제 Docker 없이 scripts/down 의 분기만 확인한다.
+    prelude = (
+        f"docker() {{ return {docker_exit_code}; }}; kind() {{ return 0; }}; "
+        "export -f docker kind; "
+    )
+    return subprocess.run(
+        ["bash", "-c", prelude + "bash scripts/down"],
+        cwd=ROOT,
+        capture_output=True,
+        timeout=60,
+        stdin=subprocess.DEVNULL,
+    )
+
+
+def test_down_fails_when_docker_is_unreachable():
+    # Docker 에 연결할 수 없을 때 "클러스터 없음" 으로 정상 종료하면 삭제된 줄로 착각한다.
+    if not _bash_works():
+        pytest.skip("bash 를 실행할 수 없어 down 확인은 건너뜁니다.")
+    result = _run_down(1)
+    assert result.returncode == 1
+    assert b"Docker" in result.stderr
+
+
+def test_down_with_docker_up_and_no_cluster_exits_zero():
+    if not _bash_works():
+        pytest.skip("bash 를 실행할 수 없어 down 확인은 건너뜁니다.")
+    assert _run_down(0).returncode == 0
+
+
 def test_check_bedrock_default_model_matches_versions_yaml():
     versions = yaml.safe_load((ROOT / "config" / "versions.yaml").read_text(encoding="utf-8"))
     expected = versions["tools"]["bedrock-model"]["version"]

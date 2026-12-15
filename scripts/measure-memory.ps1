@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   WSL2 메모리(VmmemWSL)를 5초 간격으로 기록하고 요약합니다. (NFR6.1, NFR6.2, NFR6.4)
 
@@ -43,8 +43,15 @@ function Write-Summary {
     Write-Host ("호스트 C: 남은 디스크: {0} GB (기준 10 GB 이상)" -f $freeDiskGB)
     if ($freeDiskGB -ge 10) { Write-Host "디스크 판정: 통과" } else { Write-Host "디스크 판정: 실패" }
 
-    $vhdx = Get-ChildItem -Path "$env:LOCALAPPDATA\Docker", "$env:LOCALAPPDATA\Packages" `
-        -Recurse -Filter "*.vhdx" -ErrorAction SilentlyContinue
+    # 배포판(Ubuntu 등)의 디스크 위치는 레지스트리의 BasePath 에 있고, Docker Desktop 디스크는 Docker 폴더에 있다.
+    $searchPaths = @("$env:LOCALAPPDATA\Docker", "$env:LOCALAPPDATA\Packages")
+    $lxss = Get-ChildItem -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss" -ErrorAction SilentlyContinue
+    foreach ($key in $lxss) {
+        $base = (Get-ItemProperty -Path $key.PSPath -ErrorAction SilentlyContinue).BasePath
+        if ($base) { $searchPaths += ($base -replace '^\\\\\?\\', '') }
+    }
+    $vhdx = Get-ChildItem -Path ($searchPaths | Select-Object -Unique) `
+        -Recurse -Filter "*.vhdx" -ErrorAction SilentlyContinue | Sort-Object FullName -Unique
     foreach ($file in $vhdx) {
         Write-Host ("WSL2 가상 디스크: {0} = {1} GB" -f $file.FullName, [math]::Round($file.Length / 1GB, 2))
     }
