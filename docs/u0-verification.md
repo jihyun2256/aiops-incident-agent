@@ -120,7 +120,7 @@ kubectl auth can-i get secret/postgres-admin --as=system:serviceaccount:aiops:sa
 
 | 항목 | 기준 | 결과 | 날짜 |
 |------|------|------|------|
-| secret scanning push protection | 켜짐(설정 화면 확인). 못 켜면 로컬 pre-commit 비밀 값 검사를 쓰고 기록 | | |
+| secret scanning push protection | 켜짐(설정 화면 확인). 못 켜면 로컬 pre-commit 비밀 값 검사를 쓰고 기록 | 통과. GitHub 설정 화면에서 켜짐 확인 | 2026-12-15 |
 | 첫 PR에서 CI 통과 | `ci` 워크플로의 `lint-test`와 `secret-scan` 통과 | | |
 | 브랜치 보호(Rulesets) | 첫 CI 통과 뒤 `lint-test`를 필수 검사로 지정. 못 쓰면 사람이 병합 전 CI 통과 확인 | | |
 | 태그 갱신 방식 결정 | 1) 우회 허용 주체 2) 태그 갱신 PR 자동 병합 3) `deploy` 브랜치(팀 방식 변경이라 사람이 결정). 가능한 방식과 이유 기록 | (U1) U1 이미지 게시 워크플로를 만들 때 결정 | |
