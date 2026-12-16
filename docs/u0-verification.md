@@ -122,7 +122,7 @@ kubectl auth can-i get secret/postgres-admin --as=system:serviceaccount:aiops:sa
 |------|------|------|------|
 | secret scanning push protection | 켜짐(설정 화면 확인). 못 켜면 로컬 pre-commit 비밀 값 검사를 쓰고 기록 | 통과. GitHub 설정 화면에서 켜짐 확인 | 2026-12-15 |
 | 첫 PR에서 CI 통과 | `ci` 워크플로의 `lint-test`와 `secret-scan` 통과 | 통과. PR #3에서 `lint-test`와 `secret-scan` 모두 통과 | 2026-12-15 |
-| 브랜치 보호(Rulesets) | 첫 CI 통과 뒤 `lint-test`를 필수 검사로 지정. 못 쓰면 사람이 병합 전 CI 통과 확인 | 통과. 규칙 `protect-main`(Active, 대상: 기본 브랜치 main). 필수 검사 `lint-test`, `secret-scan`. PR 필수(승인 0명), force push 차단, 삭제 제한. Bypass list 비움(U1 태그 갱신 방식 결정 때 다시 검토) | 2026-12-15 |
+| 브랜치 보호(Rulesets) | 첫 CI 통과 뒤 `lint-test`를 필수 검사로 지정. 못 쓰면 사람이 병합 전 CI 통과 확인 | 통과. 규칙 `protect-main`(Active, 대상: 기본 브랜치 main). 필수 검사 `lint-test`, `secret-scan`. PR 필수(승인 0명), force push 차단, 삭제 제한. Bypass list 비움(U1 태그 갱신 방식 결정 때 다시 검토). 비고: PR #3은 설정 전에 병합돼 실제 동작은 PR #4에서 확인함. 처음에 규칙 이름 3개(Block force pushes, Require a pull request before merging, Restrict deletions)를 필수 검사 목록에 잘못 넣어 PR #4 병합이 막혔고, 필수 검사에서 지운 뒤 체크박스 규칙으로만 켜서 해결함 | 2026-12-15 |
 | 태그 갱신 방식 결정 | 1) 우회 허용 주체 2) 태그 갱신 PR 자동 병합 3) `deploy` 브랜치(팀 방식 변경이라 사람이 결정). 가능한 방식과 이유 기록 | (U1) U1 이미지 게시 워크플로를 만들 때 결정 | |
 | GHCR 공개 전환 | U1의 첫 이미지 게시 때 패키지 가시성을 공개로 변경 | (U1) | |
 | `repoURL` 실제 값으로 교체 | `example-owner` 없음 | 통과. `example-owner` 없음, `up`의 placeholder 검사가 같은 값을 확인 | 2026-12-15 |
@@ -134,3 +134,21 @@ kubectl auth can-i get secret/postgres-admin --as=system:serviceaccount:aiops:sa
 | Loki 로그 한 번 조회 | HTTP API 또는 logcli로 로그가 나옴 | |
 | 대상 앱 선택 | 기존 이커머스 MSA를 하루 안에 정상 구동하지 못하면 Online Boutique | |
 | 대상 앱 첫 동기화 | `argocd app sync target-app --core` 성공 | |
+
+### 다음 세션 준비 (8단계)
+
+순서: 로그 조회 → 대상 앱 선택 → 첫 동기화. 아래 명령은 이 저장소의 설정(Loki Service `loki.aiops:3100`, 대상 앱 Application `target-app`, 경로 `deploy/target-app/`)에서 도출한 예시이며, 실제 실행으로 확인하지 않았습니다.
+
+1. **Loki 로그 한 번 조회**
+   - 준비: `kubectl -n aiops get pods`로 `loki`와 `promtail` Pod가 Running인지 확인합니다.
+   - 조회 예시(WSL): `kubectl -n aiops port-forward svc/loki 3100:3100`를 열어 두고 다른 터미널에서 `curl -G -s http://localhost:3100/loki/api/v1/query_range --data-urlencode 'query={namespace="kube-system"}' --data-urlencode 'limit=5'`.
+   - 통과 기준: 응답에 로그 줄이 1개 이상 나옵니다. 비어 있으면 promtail 수집(라벨, 노드 이름 설정)부터 확인합니다.
+2. **대상 앱 선택**
+   - 기본 시도: 기존 이커머스 MSA를 kind에서 하루 안에 정상 구동합니다. 못 하면 Online Boutique로 전환합니다(요구사항 판단 시점은 Construction 첫 Unit 시작).
+   - 판단에 쓸 것: 모든 Pod Running 여부, 구동까지 걸린 시간, 메모리(2단계 시나리오 (a)와 NFR6.3: 5GB 초과 시 Online Boutique), 장애 주입 대상으로 삼을 서비스가 있는지.
+   - 결정은 이유와 함께 이 표에 기록합니다.
+3. **대상 앱 첫 동기화**
+   - 선택한 앱의 매니페스트를 `deploy/target-app/`에 넣고 PR로 `main`에 병합합니다(현재 이 폴더에는 `README.md`만 있습니다. ArgoCD는 `main`을 봅니다).
+   - `argocd app sync target-app --core` 실행. 자동 동기화는 꺼져 있으므로 사람이 한 번 실행합니다.
+   - 통과 기준: 명령 성공, `target-app` 네임스페이스의 모든 Pod Running.
+4. **8단계 뒤에 이어서 할 것**: 2단계 시나리오 (a) 메모리 측정(`measure-scenario-a.csv`)과 Pod 메모리 합계 알림(4.5GB) 확인.
