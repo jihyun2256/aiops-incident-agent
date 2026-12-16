@@ -24,6 +24,19 @@ data:
       - job_name: kube-state-metrics
         static_configs:
           - targets: ["kube-state-metrics.aiops.svc:8080"]
+      # 대상 앱 서비스의 /metrics (express-prom-bundle). 서비스 이름은 service 라벨로 붙입니다.
+      - job_name: target-app
+        metrics_path: /metrics
+        static_configs:
+          - targets: ["product-api.target-app.svc:80"]
+            labels:
+              service: product-api
+          - targets: ["order-api.target-app.svc:80"]
+            labels:
+              service: order-api
+          - targets: ["payment-api.target-app.svc:80"]
+            labels:
+              service: payment-api
       - job_name: cadvisor
         scheme: https
         tls_config:
@@ -64,6 +77,41 @@ data:
               severity: high
             annotations:
               summary: "Pod 메모리 작업 집합 합계가 4.5GB 를 넘었습니다 (5GB 통과 기준 전 경고)"
+  # 대상 앱 장애 시나리오 규칙(incident="true"). 기준 값은 아직 합의된 값이 없어 임시(가정)입니다:
+  # 5xx 비율 5% 초과, 요청량 0.5건/초 이상, 30초 지속. 합의되면 U1 이 이 값을 바꿉니다.
+  target-app-rules.yml: |
+    groups:
+      - name: target-app
+        rules:
+          # 오류율 급증 (시나리오 (a)). 요청이 거의 없으면 비율이 의미 없으므로 요청량 조건을 함께 둡니다.
+          - alert: TargetAppHighErrorRate
+            expr: |
+              (
+                sum by (service) (rate(http_request_duration_seconds_count{job="target-app", status_code=~"5.."}[1m]))
+                / sum by (service) (rate(http_request_duration_seconds_count{job="target-app"}[1m]))
+              ) > 0.05
+              and sum by (service) (rate(http_request_duration_seconds_count{job="target-app"}[1m])) > 0.5
+            for: 30s
+            labels:
+              incident: "true"
+              serviceName: "{{ $labels.service }}"
+              alertRule: TargetAppHighErrorRate
+              severity: high
+            annotations:
+              summary: "{{ $labels.service }} 의 5xx 비율이 5% 를 넘었습니다"
+          # Ready replica 부족: DB 장애로 readiness 가 실패해 Service 에서 빠지면 5xx 가 사라질 수 있어 따로 감지합니다.
+          - alert: TargetAppReplicasNotReady
+            expr: |
+              kube_deployment_spec_replicas{namespace="target-app"}
+              - kube_deployment_status_replicas_ready{namespace="target-app"} > 0
+            for: 30s
+            labels:
+              incident: "true"
+              serviceName: "{{ $labels.deployment }}"
+              alertRule: TargetAppReplicasNotReady
+              severity: high
+            annotations:
+              summary: "{{ $labels.deployment }} 의 Ready replica 가 목표 수보다 적습니다"
   test-rules.yml: |
     groups:
       - name: alert-path-test
