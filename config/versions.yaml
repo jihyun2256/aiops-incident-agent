@@ -16,5 +16,13 @@ tools:
   loki: {version: "3.3.2", image: "grafana/loki"}
   promtail: {version: "3.3.2", image: "grafana/promtail"}
   alert-receiver: {version: "3.12-alpine", image: "python"}
+  # 대상 앱(deploy/target-app). 서비스 이미지는 scripts/build-target-images 가 로컬에서 만들어 kind 에 올립니다.
+  # v2-bad 는 시나리오 (a)에서 deployment 를 바꿔 넣는 이미지라 매니페스트에는 v1 만 적습니다.
+  target-mysql: {version: "8.0.40", image: "mysql"}
+  target-redis: {version: "7.4.1-alpine", image: "redis"}
+  target-loadgen: {version: "1.37.0", image: "busybox"}
+  target-product-api: {version: "v1", image: "aiops-target/product-api"}
+  target-order-api: {version: "v1", image: "aiops-target/order-api"}
+  target-payment-api: {version: "v1", image: "aiops-target/payment-api"}
   # Bedrock 기본 모델(교차 리전 추론 프로필 ID). scripts/check-bedrock 의 기본값과 같아야 하며 pytest 가 검사합니다.
   bedrock-model: {version: "us.anthropic.claude-haiku-4-5-20251001-v1:0"}

@@ -1,0 +1,19 @@
+# 원본 서비스 이미지(BASE) 위에 지표 미들웨어를 얹습니다. 원본 소스는 수정하지 않고 이미지 안에서만 바꿉니다.
+# FAULT=bad 는 product-api 의 GET /products 만 500 을 내는 v2-bad 를 만듭니다 (없는 테이블을 조회).
+ARG BASE
+FROM ${BASE}
+ARG SERVICE
+ARG FAULT=none
+USER root
+COPY metrics.js /usr/src/shared/metrics.js
+RUN cd /usr/src/shared \
+ && npm install --omit=dev --no-audit --no-fund express-prom-bundle@7 prom-client@15 \
+ && cd /usr/src/app \
+ && sed -i "1i import { metricsMiddleware } from '../shared/metrics.js';" app.js \
+ && sed -i '/^const app = express();/a app.use(metricsMiddleware);' app.js \
+ && test "$(grep -c metricsMiddleware app.js)" = 2
+RUN if [ "$FAULT" = "bad" ]; then \
+      test "$SERVICE" = "product-api" \
+      && sed -i 's/FROM products ORDER BY id DESC/FROM products_removed ORDER BY id DESC/' routes/products.js \
+      && grep -q products_removed routes/products.js; \
+    fi

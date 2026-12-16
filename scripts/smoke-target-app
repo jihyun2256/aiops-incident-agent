@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# 대상 앱이 기본 기능을 하는지 한 번씩 호출해 확인합니다 (WSL 에서 실행). 응답 본문은 출력하지 않고 상태 코드만 보입니다.
+# 확인: GET /products, GET /products/1, GET /orders/1, 토큰 없는 /payments(401 기대), 토큰 있는 /payments/user/1(200 기대).
+# 사용법: scripts/smoke-target-app
+set -euo pipefail
+
+NAMESPACE="${AIOPS_TARGET_NAMESPACE:-target-app}"
+cd "$(dirname "$0")/.."
+TOKEN="$(bash scripts/target-token 1)"
+failed=0
+
+# busybox wget 은 상태 코드를 직접 주지 않아, 오류 응답이면 실패 종료하는 점을 이용해 성공/실패만 봅니다.
+probe() {
+  local label="$1" expect="$2" url="$3" header="${4:-}" result
+  if [ -n "$header" ]; then
+    kubectl -n "$NAMESPACE" exec deploy/loadgen -- wget -q -T 5 -O /dev/null --header "$header" "$url" >/dev/null 2>&1 \
+      && result=ok || result=fail
+  else
+    kubectl -n "$NAMESPACE" exec deploy/loadgen -- wget -q -T 5 -O /dev/null "$url" >/dev/null 2>&1 \
+      && result=ok || result=fail
+  fi
+  if [ "$result" = "$expect" ]; then
+    printf '  통과  %s\n' "$label"
+  else
+    printf '  실패  %s (기대 %s, 실제 %s)\n' "$label" "$expect" "$result"
+    failed=1
+  fi
+}
+
+probe "GET /products" ok http://product-api/products
+probe "GET /products/1" ok http://product-api/products/1
+probe "GET /orders/1" ok http://order-api/orders/1
+probe "GET /payments (토큰 없음, 401 이라 실패 응답 기대)" fail http://payment-api/payments
+probe "GET /payments/user/1 (토큰 있음)" ok http://payment-api/payments/user/1 "Authorization: Bearer ${TOKEN}"
+
+if [ "$failed" = "0" ]; then
+  printf '[smoke-target-app] 통과\n'
+else
+  printf '[smoke-target-app] 실패\n' >&2
+  exit 1
+fi

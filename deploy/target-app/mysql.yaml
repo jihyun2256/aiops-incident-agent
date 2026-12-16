@@ -1,0 +1,235 @@
+# 대상 앱의 MySQL 8.0 (원본의 Aurora MySQL 대체). 단일 인스턴스이고 데이터는 emptyDir 입니다.
+# Pod 가 다시 만들어지면 아래 init 스크립트로 스키마와 시드를 다시 만듭니다 (테스트 데이터는 보존하지 않음).
+# 계정 정보는 target-mysql-root Secret 만 참조합니다 (이 StatefulSet 이름만 허용, config/secret-map.yaml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-init
+data:
+  01-schema.sql: |
+    -- 대상 앱 로컬 스키마. 원본 저장소에는 users, products 의 CREATE TABLE 이 없어 쿼리에서 열을 추정했습니다.
+    -- [추정] 표시가 붙은 열과 키는 실제 Aurora 의 SHOW CREATE TABLE 로 확인하기 전까지 가정입니다.
+    SET NAMES utf8mb4;
+
+    -- [추정] users: payment-api 의 인증(shared/auth.js)이 읽는 열 중심의 최소판입니다.
+    -- user_id 타입은 orders.user_id, payments.user_id 와 같은 INT 입니다.
+    -- 읽는 열: user_id, email, name, role, is_active. 나머지는 user-api 쿼리에서 본 열(로그인은 쓰지 않음).
+    CREATE TABLE IF NOT EXISTS users (
+      user_id INT PRIMARY KEY AUTO_INCREMENT,
+      email VARCHAR(255) NOT NULL,                       -- [추정] 길이
+      password_hash VARCHAR(255) NOT NULL,               -- [추정] 길이
+      name VARCHAR(100) NOT NULL,                        -- [추정] 길이
+      phone VARCHAR(30) NULL,                            -- [추정]
+      role VARCHAR(30) NOT NULL DEFAULT 'customer',      -- [추정] 값 목록은 코드의 admin, super_admin 등
+      is_active TINYINT(1) NOT NULL DEFAULT 1,
+      email_verified TINYINT(1) NOT NULL DEFAULT 0,      -- [추정]
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      last_login TIMESTAMP NULL,                         -- [추정]
+      UNIQUE KEY uq_users_email (email)                  -- [추정] 이메일 유일성
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    -- [추정] products: product-api 의 INSERT 와 SELECT 에서 본 열입니다.
+    -- 읽고 쓰는 열: id, name, description, category, price, stock, image_url, updated_at.
+    CREATE TABLE IF NOT EXISTS products (
+      id INT PRIMARY KEY AUTO_INCREMENT,
+      name VARCHAR(255) NOT NULL,                        -- [추정] 길이
+      description TEXT NULL,                             -- [추정] 타입
+      category VARCHAR(100) NOT NULL DEFAULT '기타',     -- [추정] 길이. 기본값은 코드의 '기타'
+      price DECIMAL(10, 2) NOT NULL,                     -- [추정] orders.total_price 와 같은 타입으로 맞춤
+      stock INT NOT NULL DEFAULT 0,
+      image_url VARCHAR(500) NULL,                       -- [추정] 길이
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,    -- [추정] 정렬은 id 로만 하므로 쓰지 않음
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_products_category (category)             -- [추정] lex-api 는 쓰지 않지만 조회용
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    -- 아래 5개는 payment-api/db/schema.sql 과 migrations.js 가 정의한 테이블입니다 (추정 아님).
+    CREATE TABLE IF NOT EXISTS orders (
+      id INT PRIMARY KEY AUTO_INCREMENT,
+      user_id INT NOT NULL,
+      total_price DECIMAL(10, 2) NOT NULL,
+      status ENUM('pending', 'paid', 'payment_failed', 'cancelled') DEFAULT 'pending',
+      payment_method VARCHAR(50),
+      payment_id VARCHAR(100),
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX idx_user_id (user_id),
+      INDEX idx_status (status),
+      INDEX idx_payment_id (payment_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS order_items (
+      id INT PRIMARY KEY AUTO_INCREMENT,
+      order_id INT NOT NULL,
+      product_id INT NOT NULL,
+      quantity INT NOT NULL,
+      price DECIMAL(10, 2) NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+      INDEX idx_order_id (order_id),
+      INDEX idx_product_id (product_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS payments (
+      id INT PRIMARY KEY AUTO_INCREMENT,
+      payment_id VARCHAR(100) UNIQUE NOT NULL,
+      order_id INT NOT NULL,
+      user_id INT NOT NULL,
+      amount DECIMAL(10, 2) NOT NULL,
+      payment_method VARCHAR(50) NOT NULL,
+      status ENUM('pending', 'completed', 'failed', 'cancelled') DEFAULT 'pending',
+      transaction_id VARCHAR(200),
+      gateway_response TEXT,
+      idempotency_key VARCHAR(100) UNIQUE NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      FOREIGN KEY (order_id) REFERENCES orders(id),
+      INDEX idx_order_id (order_id),
+      INDEX idx_user_id (user_id),
+      INDEX idx_status (status),
+      INDEX idx_created_at (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS payment_cancellations (
+      id INT PRIMARY KEY AUTO_INCREMENT,
+      cancellation_id VARCHAR(100) UNIQUE NOT NULL,
+      payment_id VARCHAR(100) NOT NULL,
+      reason TEXT,
+      cancelled_by INT,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (payment_id) REFERENCES payments(payment_id) ON DELETE CASCADE,
+      INDEX idx_payment_id (payment_id),
+      INDEX idx_created_at (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE IF NOT EXISTS idempotency_keys (
+      id INT PRIMARY KEY AUTO_INCREMENT,
+      idempotency_key VARCHAR(100) UNIQUE NOT NULL,
+      request_hash VARCHAR(64) NOT NULL,
+      response_data TEXT NOT NULL,
+      expires_at TIMESTAMP NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_expires (expires_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  02-seed.sql: |
+    -- 로컬 시험용 가상 데이터입니다. 실제 사람이나 상품의 정보가 아닙니다.
+    SET NAMES utf8mb4;
+
+    -- 테스트 사용자 1명. password_hash 는 로그인에 쓸 수 없는 자리 값이고, 인증은 테스트 토큰으로만 합니다.
+    INSERT INTO users (user_id, email, password_hash, name, role, is_active, email_verified)
+    VALUES (1, 'test.user@example.com', '!not-a-real-hash', '테스트 사용자', 'customer', 1, 1);
+
+    INSERT INTO products (id, name, description, category, price, stock, image_url) VALUES
+      (1, '샘플 상품 A', '시험용 가상 상품입니다.', '생활', 12000.00, 100, NULL),
+      (2, '샘플 상품 B', '시험용 가상 상품입니다.', '생활', 8500.00, 100, NULL),
+      (3, '샘플 상품 C', '시험용 가상 상품입니다.', '식품', 4300.00, 200, NULL),
+      (4, '샘플 상품 D', '시험용 가상 상품입니다.', '식품', 15900.00, 50, NULL),
+      (5, '샘플 상품 E', '시험용 가상 상품입니다.', '패션', 39000.00, 30, NULL),
+      (6, '샘플 상품 F', '시험용 가상 상품입니다.', '패션', 27500.00, 60, NULL),
+      (7, '샘플 상품 G', '시험용 가상 상품입니다.', '전자', 89000.00, 20, NULL),
+      (8, '샘플 상품 H', '시험용 가상 상품입니다.', '전자', 45000.00, 40, NULL);
+
+    -- 결제 시험용 결제 대기 주문 1건
+    INSERT INTO orders (id, user_id, total_price, status) VALUES (1, 1, 24000.00, 'pending');
+    INSERT INTO order_items (order_id, product_id, quantity, price) VALUES (1, 1, 2, 12000.00);
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+spec:
+  type: ClusterIP
+  selector:
+    app: target-mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: target-mysql
+spec:
+  serviceName: mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app: target-mysql
+  template:
+    metadata:
+      labels:
+        app: target-mysql
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: mysql
+          image: mysql:8.0.40
+          args:
+            - --performance-schema=OFF
+            - --innodb-buffer-pool-size=64M
+            - --max-connections=40
+            - --default-time-zone=+00:00
+            - --character-set-server=utf8mb4
+            - --collation-server=utf8mb4_unicode_ci
+            # 원본 앱의 mysql2 는 TLS 없이 caching_sha2_password 를 쓸 수 없어 접속이 거부됩니다 (앱 코드는 바꾸지 않음).
+            # 그래서 계정 인증 방식을 mysql_native_password 로 둡니다. Aurora 의 기본 인증 방식과 같다고 가정합니다 (확인 전).
+            - --default-authentication-plugin=mysql_native_password
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: target-mysql-root
+                  key: root-password
+            - name: MYSQL_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: target-mysql-root
+                  key: database
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: target-mysql-root
+                  key: username
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: target-mysql-root
+                  key: password
+          ports:
+            - containerPort: 3306
+          # 초기화 중에는 소켓으로만 떠 있어 TCP 로 응답하지 않으므로, 초기화가 끝난 뒤에야 Ready 가 됩니다.
+          startupProbe:
+            tcpSocket:
+              port: 3306
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            tcpSocket:
+              port: 3306
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: init
+          configMap:
+            name: mysql-init

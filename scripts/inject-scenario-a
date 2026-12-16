@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# 시나리오 (a) "잘못된 배포 후 오류율 급증"을 손으로 주입하거나 되돌립니다 (WSL 에서 실행).
+# 주입은 product-api 이미지를 v2-bad 로 바꾸는 것이며, 이 버전은 GET /products 만 500 을 냅니다.
+# 에이전트와 분리된 수동 스크립트입니다 (평가 도구 분리 원칙, ADR-003).
+#
+# 사용법: scripts/inject-scenario-a [inject|restore]
+#   inject  : product-api 를 aiops-target/product-api:v2-bad 로 바꿉니다.
+#   restore : product-api 를 aiops-target/product-api:v1 로 되돌립니다.
+set -euo pipefail
+
+NAMESPACE="${AIOPS_TARGET_NAMESPACE:-target-app}"
+ACTION="${1:-inject}"
+
+case "$ACTION" in
+  inject) IMAGE="aiops-target/product-api:v2-bad" ;;
+  restore) IMAGE="aiops-target/product-api:v1" ;;
+  *) printf '[inject-scenario-a] 알 수 없는 동작입니다: %s (inject 또는 restore)\n' "$ACTION" >&2; exit 2 ;;
+esac
+
+kubectl -n "$NAMESPACE" set image deployment/product-api "product-api=$IMAGE" >/dev/null
+kubectl -n "$NAMESPACE" annotate deployment/product-api \
+  "kubernetes.io/change-cause=scenario-a $ACTION $IMAGE" --overwrite >/dev/null
+kubectl -n "$NAMESPACE" rollout status deployment/product-api --timeout=120s
+printf '[inject-scenario-a] %s 완료: product-api = %s\n' "$ACTION" "$IMAGE"
