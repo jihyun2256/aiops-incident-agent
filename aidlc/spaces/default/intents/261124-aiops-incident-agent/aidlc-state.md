@@ -62,6 +62,18 @@
 
 - **Construction Verification Command**: .venv\Scripts\python.exe -m pytest tests/u0 -q --cov=tools/aiops_env
 
+
+
+
+
+
+
+- **Active Unit**: u1-thin-slice
+
+- **Unit Stage**: nfr-design
+
+- **Unit State**: in-progress
+
 ## Phase Progress
 <!-- Status values: Pending, Active, Verified, Skipped -->
 
@@ -122,7 +134,9 @@
 - **Current Stage**: functional-design
 - **Next Stage**: nfr-requirements
 - **Status**: Running
-- **Last Updated**: 2026-12-10T09:22:39Z
+- **Last Updated**: 2026-12-18T07:00:05Z
+
+- **Construction Autonomy Mode**: gated
 
 ## Session Resume Point
 - **Last Completed Stage**: delivery-planning
