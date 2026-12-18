@@ -1,6 +1,6 @@
 # U0 확인 절차와 결과 기록
 
-사람이 직접 실행하는 절차입니다. 0단계와 1단계 첫 `up`은 2026-12-11에, 1단계 `down` 후 `up`과 2단계 유휴 측정은 2026-12-14에 사람이 직접 확인한 결과를 채웠습니다. 2단계의 시나리오 (a) 측정과 3~8단계는 아직 실행하지 않아 비어 있습니다. 결과는 실행한 사람이 채웁니다.
+사람이 직접 실행하는 절차입니다. 0단계와 1단계 첫 `up`은 2026-12-11에, 1단계 `down` 후 `up`과 2단계 유휴 측정은 2026-12-14에, 3~7단계는 2026-12-14~15에, 8단계와 2단계 시나리오 (a) 측정은 2026-12-16에 확인한 결과를 채웠습니다. 실행하지 못한 항목은 통과로 적지 않고 "미실행"으로 표시했습니다(8단계 첫 동기화, 7단계 U1 항목 2개). 결과는 실행한 사람이 채웁니다.
 
 **먼저 할 일**: `config/versions.yaml`의 버전은 온라인 확인 없이 정했습니다. 아래 0번에서 각 버전이 실제로 존재하고 서로 호환되는지 확인하고, 바꿨다면 `deploy/`의 이미지 태그와 `deploy/argocd/apps/chaos-mesh.yaml`의 차트 버전도 같은 값으로 고친 뒤 `.venv\Scripts\python.exe -m pytest tests/u0 -q`(가상 환경은 `docs/u0-environment.md`의 "Python 가상 환경" 참고)가 통과하는지 봅니다.
 
@@ -25,6 +25,8 @@
 | kube-state-metrics | v2.14.0 | | | |
 | Loki / Promtail | 3.3.2 / 3.3.2 | | | |
 | Bedrock 모델 ID (`check-bedrock` 기본값) | us.anthropic.claude-haiku-4-5-20251001-v1:0 | | | |
+
+표의 빈 칸은 기록하지 않았거나 실행하지 않은 항목이며 통과가 아닙니다(미실행). 대상 앱용 이미지(mysql 8.0.40, redis 7.4.1-alpine, busybox 1.37.0)는 2026-12-16에 실제로 받아 구동해 존재를 확인했고, 이 표에는 아직 행을 추가하지 않았습니다(호환 확인은 미실행).
 
 ## 1. 환경 재생성 (NFR11.1)
 
@@ -51,11 +53,11 @@
 | 항목 | 기준 | 측정값 | 판정 |
 |------|------|--------|------|
 | VmmemWSL 유휴 최대 | 5120MB 이하 | 2153MB (2026-12-14, `up` 완료 10분 후, 20회 측정) | 통과 |
-| VmmemWSL 시나리오 (a) 주입 중 최대 | 5120MB 이하 | 미실행(대상 앱이 없음. 8단계 이후 측정) | |
+| VmmemWSL 시나리오 (a) 주입 중 최대 | 5120MB 이하 | 2099MB (2026-12-16, 주입 15:39:23부터 측정 끝 15:46:18까지 82회, 알림 발생 후 5분 이상 포함). 같은 파일 전체(15:34:17~15:46:18, 143회)의 최대는 2440MB로 주입 전 구간(15:37:34)에 나옴. 파일 `measure-scenario-a.csv`는 `.gitignore` 대상이라 저장소에 없음 | 통과 |
 | Windows 메모리 여유 | 기록만 | 2302MB / 전체 16116MB | - |
 | WSL2 가상 디스크 사용량 | 기록만 | docker_data.vhdx 11.95GB, docker-desktop ext4.vhdx 0.09GB, Ubuntu 배포판 AppData\Local\wsl\{배포판 ID}\ext4.vhdx 3.02GB (2026-12-14 재측정에서 확인) | - |
 | 호스트 C: 남은 디스크 | 10GB 이상 | 31.2GB | 통과 |
-| Pod 메모리 합계 알림(4.5GB) 발생 여부 | 기록만 | 미실행(대상 앱이 없음). 유휴 합계 약 1349MB로 기준 4.5GB 대비 여유 있음 | - |
+| Pod 메모리 합계 알림(4.5GB) 발생 여부 | 기록만 | 발생하지 않음 (2026-12-16). 대상 앱(target-app) Pod 합계 약 293MB(Prometheus로 측정, 지난 25분 최대 451MB), 대상 앱을 포함한 전체 Pod 합계 약 739MB. 대상 앱 예산 1.2GB 대비 여유. 장애 시험은 에이전트가 없는 상태이며 U1 이후 전체 합계는 다시 재야 함 | - |
 | cAdvisor 지표 수집 여부 | 수집됨(아니면 `kubectl top`으로 대체) | 수집됨. `kubectl top pods -A`는 "Metrics API not available"(metrics-server 미설치, 예상된 결과)이라 아래 대체 절차로 확인 | 통과 |
 
 네임스페이스별 Pod 메모리(유휴, 2026-12-14, MB): kube-system 676, argocd 351, aiops 276, chaos-mesh 37, local-path-storage 8, 합계 약 1349.
@@ -122,15 +124,41 @@ kubectl auth can-i get secret/postgres-admin --as=system:serviceaccount:aiops:sa
 |------|------|------|------|
 | secret scanning push protection | 켜짐(설정 화면 확인). 못 켜면 로컬 pre-commit 비밀 값 검사를 쓰고 기록 | 통과. GitHub 설정 화면에서 켜짐 확인 | 2026-12-15 |
 | 첫 PR에서 CI 통과 | `ci` 워크플로의 `lint-test`와 `secret-scan` 통과 | 통과. PR #3에서 `lint-test`와 `secret-scan` 모두 통과 | 2026-12-15 |
-| 브랜치 보호(Rulesets) | 첫 CI 통과 뒤 `lint-test`를 필수 검사로 지정. 못 쓰면 사람이 병합 전 CI 통과 확인 | 통과. 규칙 `protect-main`(Active, 대상: 기본 브랜치 main). 필수 검사 `lint-test`, `secret-scan`. PR 필수(승인 0명), force push 차단, 삭제 제한. Bypass list 비움(U1 태그 갱신 방식 결정 때 다시 검토) | 2026-12-15 |
-| 태그 갱신 방식 결정 | 1) 우회 허용 주체 2) 태그 갱신 PR 자동 병합 3) `deploy` 브랜치(팀 방식 변경이라 사람이 결정). 가능한 방식과 이유 기록 | (U1) U1 이미지 게시 워크플로를 만들 때 결정 | |
-| GHCR 공개 전환 | U1의 첫 이미지 게시 때 패키지 가시성을 공개로 변경 | (U1) | |
+| 브랜치 보호(Rulesets) | 첫 CI 통과 뒤 `lint-test`를 필수 검사로 지정. 못 쓰면 사람이 병합 전 CI 통과 확인 | 통과. 규칙 `protect-main`(Active, 대상: 기본 브랜치 main). 필수 검사 `lint-test`, `secret-scan`. PR 필수(승인 0명), force push 차단, 삭제 제한. Bypass list 비움(U1 태그 갱신 방식 결정 때 다시 검토). 비고: PR #3은 설정 전에 병합돼 실제 동작은 PR #4에서 확인함. 처음에 규칙 이름 3개(Block force pushes, Require a pull request before merging, Restrict deletions)를 필수 검사 목록에 잘못 넣어 PR #4 병합이 막혔고, 필수 검사에서 지운 뒤 체크박스 규칙으로만 켜서 해결함 | 2026-12-15 |
+| 태그 갱신 방식 결정 | 1) 우회 허용 주체 2) 태그 갱신 PR 자동 병합 3) `deploy` 브랜치(팀 방식 변경이라 사람이 결정). 가능한 방식과 이유 기록 | U1에서 확인(U0에서 검증 불가). 이유: 태그를 갱신할 이미지 게시 워크플로가 아직 없고(`ci.yml`의 `build-and-tag`는 빈 자리), 우회 주체와 `deploy` 브랜치는 팀 방식을 바꾸는 사람의 결정이라 U0의 환경 확인으로 정할 수 없음. 미실행 | |
+| GHCR 공개 전환 | U1의 첫 이미지 게시 때 패키지 가시성을 공개로 변경 | U1에서 확인(U0에서 검증 불가). 이유: 게시한 이미지가 없음. 대상 앱 이미지는 로컬 빌드 후 `kind load`만 했고 GHCR에 올리지 않음. 미실행 | |
 | `repoURL` 실제 값으로 교체 | `example-owner` 없음 | 통과. `example-owner` 없음, `up`의 placeholder 검사가 같은 값을 확인 | 2026-12-15 |
 
 ## 8. 로그 조회와 대상 앱
 
 | 항목 | 기준 | 결과 |
 |------|------|------|
-| Loki 로그 한 번 조회 | HTTP API 또는 logcli로 로그가 나옴 | |
-| 대상 앱 선택 | 기존 이커머스 MSA를 하루 안에 정상 구동하지 못하면 Online Boutique | |
-| 대상 앱 첫 동기화 | `argocd app sync target-app --core` 성공 | |
+| Loki 로그 한 번 조회 | HTTP API 또는 logcli로 로그가 나옴 | 통과 (2026-12-16). 클러스터 안 loadgen Pod에서 `http://loki.aiops:3100/loki/api/v1/query_range?query={namespace="target-app"}` 호출, `status=success`, 로그 스트림 2개(payment-api 54줄, loadgen 46줄). 예시의 port-forward와 curl 방식은 쓰지 않았음 |
+| 대상 앱 선택 | 기존 이커머스 MSA를 하루 안에 정상 구동하지 못하면 Online Boutique | 기존 이커머스 MSA로 결정 (2026-12-16). 서비스 3개(product-api, order-api, payment-api)와 MySQL 8.0, Redis, 부하 생성기를 구동. 이유: 모든 Pod가 Ready, 대상 앱 메모리 합계 약 293MB(최대 451MB)로 예산 1.2GB 안, 시나리오 (a)와 DB 장애를 주입할 서비스가 있음. 소요: 이미지 빌드와 kind 적재 4분 23초, MySQL 초기화 약 2분 40초(인증 방식 문제를 고치느라 MySQL을 한 번 더 재시작). 제한: 서비스 3개만 구동, `users`와 `products` 스키마는 추정, 원본과 다른 점은 `target-app/README.md` 참고. Online Boutique 전환은 필요 없었음 |
+| 대상 앱 첫 동기화 | `argocd app sync target-app --core` 성공 | **미실행**. 이 변경이 아직 `main`에 병합되지 않아 ArgoCD가 읽을 매니페스트가 없음(`target-app` Application은 `Synced`로 보이지만 `main`의 폴더에 README뿐이라 리소스가 0개). 대신 같은 매니페스트를 `kubectl apply -n target-app -f deploy/target-app/`로 적용해 구동을 확인함. 병합 뒤 `argocd app sync target-app --core`를 실행해야 함 |
+
+### 8단계 실행 기록 (2026-12-16)
+
+환경: kind `aiops`, 네임스페이스 `target-app`. Prometheus 설정(수집 대상 `target-app`과 알림 규칙 2개)을 같은 방식으로 적용하고 Prometheus를 다시 시작함. 시험 동안 ArgoCD 컨트롤러를 replicas 0으로 멈췄다가(자동 동기화가 시험용 변경을 되돌리지 않게) 시험이 끝난 뒤 1로 되돌림.
+
+| 시험 | 결과 |
+|------|------|
+| 지표 라벨 | `http_request_duration_seconds_count`에 `method`, `path`, `status_code` 라벨이 있고 `path`는 `/products/:id`처럼 라우트 틀로 나옴(ID 정규화). `/health`, `/readiness`, `/metrics` 요청은 빠짐. 라우트에 맞지 않는 요청은 `unmatched` |
+| 기본 기능 | `scripts/smoke-target-app` 통과: 상품 목록과 상세, 주문 조회, 토큰 없는 결제 요청(401), 시험 토큰으로 결제 조회 성공 |
+| 정상 상태 복구 판정 | 세 서비스 모두 30초 동안 "복구": Ready 1/1, 요청량 product 약 3.8, order 약 1.9, payment 약 1.9건/초, 5xx 0 |
+| 시나리오 (a) 주입 | 15:39:23 `scripts/inject-scenario-a inject`(product-api v1 → v2-bad). 약 60초 뒤 `TargetAppHighErrorRate`(product-api)가 발생(`startsAt` 06:40:23Z)해 수신 Pod에 6초 뒤 도착 |
+| Pod Ready만으로 판단하지 않는지 | 주입 중 `check-recovery product-api`: Ready 1/1인데 5xx 비율 0.43~0.50이라 **미복구**(종료 코드 1) |
+| 롤백 | 15:43:38 `kubectl rollout undo deployment/product-api` 성공, 이미지 v1 확인(리비전 2개가 있어 가능) |
+| 복구 판정(유지 시간) | 롤백 뒤 70초 기다렸다가 `check-recovery product-api --window 120`: 9회 모두 Ready 1/1, 요청량 3.5~3.7건/초, 5xx 0 → **복구** |
+| DB 장애 감지 | 15:50:44 MySQL replicas 0. payment-api가 0/1이 되어 `TargetAppReplicasNotReady`(payment-api)가 발생. 같은 시각 `TargetAppHighErrorRate`가 product-api와 order-api에서 발생(수신 Pod 도착 06:51:47Z, `startsAt` 06:51:38Z). Ready에서 빠진 payment-api는 5xx가 아니라 Ready replica 부족 규칙으로 감지됨 |
+| DB 복구 | MySQL 복구 뒤 `check-recovery`가 product-api와 payment-api에서 60초 동안 "복구" |
+| 메모리 | 위 2단계 표 참고 |
+
+미실행과 한계:
+- 요청이 없는 서비스의 "판정 불가" 경로(종료 코드 3)는 시험하지 않음.
+- payment-api의 DB 오류에 따른 5xx는 시험하지 않음(부하 생성기는 토큰 없는 요청 401만 보냄). payment-api의 DB 장애는 readiness 실패로 감지됨.
+- 알림 기준(5xx 5% 초과, 0.5건/초 이상, 30초)과 복구 판정 기준(요청량 1건/초 이상, 5xx 비율 0.01 이하)은 합의된 값이 없어 임시 가정임.
+- Prometheus 설정 변경은 `main`에 병합되기 전이라, ArgoCD의 자동 동기화(`platform`)가 켜진 상태에서는 `main` 기준으로 되돌려질 수 있음(재개 30초 뒤에는 `Synced`로 표시되었으며 되돌려졌는지는 확인하지 않음).
+- `restore-check`, `check-bedrock` 등 앞 단계는 이번에 다시 실행하지 않음.
+
+자동 테스트 (2026-12-16, 대상 앱 구현 뒤): `.venv\Scripts\python.exe -m pytest tests/u0 -q --cov=tools/aiops_env` 27개 통과, 건너뜀 0개, 라인 커버리지 90.57%(기준 80%). `ruff check`와 `ruff format --check`도 통과. 이전 기록에는 1개 건너뜀이 있었으나 이번에는 건너뛴 테스트가 없음. `scripts/check-secret-refs`도 통과.

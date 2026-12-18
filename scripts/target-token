@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# 대상 앱 payment-api 시험용 토큰(JWT, 1시간)을 발급해 표준 출력에 한 줄로 냅니다 (WSL 에서 실행).
+# 서명 비밀 값은 payment-api Pod 안의 환경 변수에서만 읽으며 이 스크립트나 화면에 나오지 않습니다.
+# 사용자 ID 는 DB users 테이블의 활성 사용자여야 합니다 (시드의 테스트 사용자는 1).
+#
+# 사용법: scripts/target-token [사용자 ID]
+set -euo pipefail
+
+USER_ID="${1:-1}"
+NAMESPACE="${AIOPS_TARGET_NAMESPACE:-target-app}"
+
+case "$USER_ID" in
+  ''|*[!0-9]*) printf '[target-token] 오류: 사용자 ID 는 숫자여야 합니다.\n' >&2; exit 2 ;;
+esac
+
+kubectl -n "$NAMESPACE" exec deploy/payment-api -- sh -c \
+  "cd /usr/src/shared && node --input-type=module -e \"import jwt from 'jsonwebtoken'; console.log(jwt.sign({userId: ${USER_ID}, role: 'customer'}, process.env.JWT_SECRET, {expiresIn: '1h'}))\""

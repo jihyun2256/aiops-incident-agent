@@ -1,0 +1,119 @@
+# payment-api (대상 앱). replicas 1, HPA 없음.
+# readinessProbe(/readiness)는 원본 코드가 DB 에 SELECT 1 을 실행해 확인합니다: DB 가 죽으면 Ready 가 빠져
+# Service 에서 제외됩니다. livenessProbe 는 /health 만 봐서 DB 장애로 다시 시작되지 않습니다.
+# ORDER_API_URL 은 order-api Service 의 실제 이름으로 명시합니다 (원본의 기본값 http://order-service 는 이 환경에 없음).
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment-api
+  labels:
+    app: payment-api
+spec:
+  type: ClusterIP
+  selector:
+    app: payment-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3005
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-api
+  labels:
+    app: payment-api
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: payment-api
+  template:
+    metadata:
+      labels:
+        app: payment-api
+    spec:
+      serviceAccountName: sa-target-app
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: payment-api
+          image: aiops-target/payment-api:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3005
+          env:
+            - name: PORT
+              value: "3005"
+            - name: NODE_ENV
+              value: production
+            - name: DB_HOST
+              value: mysql
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: target-db
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: target-db
+                  key: password
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: target-db
+                  key: database
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: "6379"
+            - name: ORDER_API_URL
+              value: http://order-api.target-app.svc.cluster.local
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: target-jwt
+                  key: secret
+            - name: ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: target-payment-crypto
+                  key: key
+            - name: ENCRYPTION_IV
+              valueFrom:
+                secretKeyRef:
+                  name: target-payment-crypto
+                  key: iv
+          readinessProbe:
+            httpGet:
+              path: /readiness
+              port: 3005
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3005
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              memory: 96Mi
+            limits:
+              memory: 192Mi
