@@ -135,7 +135,7 @@ kubectl auth can-i get secret/postgres-admin --as=system:serviceaccount:aiops:sa
 |------|------|------|
 | Loki 로그 한 번 조회 | HTTP API 또는 logcli로 로그가 나옴 | 통과 (2026-12-16). 클러스터 안 loadgen Pod에서 `http://loki.aiops:3100/loki/api/v1/query_range?query={namespace="target-app"}` 호출, `status=success`, 로그 스트림 2개(payment-api 54줄, loadgen 46줄). 예시의 port-forward와 curl 방식은 쓰지 않았음 |
 | 대상 앱 선택 | 기존 이커머스 MSA를 하루 안에 정상 구동하지 못하면 Online Boutique | 기존 이커머스 MSA로 결정 (2026-12-16). 서비스 3개(product-api, order-api, payment-api)와 MySQL 8.0, Redis, 부하 생성기를 구동. 이유: 모든 Pod가 Ready, 대상 앱 메모리 합계 약 293MB(최대 451MB)로 예산 1.2GB 안, 시나리오 (a)와 DB 장애를 주입할 서비스가 있음. 소요: 이미지 빌드와 kind 적재 4분 23초, MySQL 초기화 약 2분 40초(인증 방식 문제를 고치느라 MySQL을 한 번 더 재시작). 제한: 서비스 3개만 구동, `users`와 `products` 스키마는 추정, 원본과 다른 점은 `target-app/README.md` 참고. Online Boutique 전환은 필요 없었음 |
-| 대상 앱 첫 동기화 | `argocd app sync target-app --core` 성공 | **미실행**. 이 변경이 아직 `main`에 병합되지 않아 ArgoCD가 읽을 매니페스트가 없음(`target-app` Application은 `Synced`로 보이지만 `main`의 폴더에 README뿐이라 리소스가 0개). 대신 같은 매니페스트를 `kubectl apply -n target-app -f deploy/target-app/`로 적용해 구동을 확인함. 병합 뒤 `argocd app sync target-app --core`를 실행해야 함 |
+| 대상 앱 첫 동기화 | `argocd app sync target-app --core` 성공 | 통과 (2026-12-18). `feat/u0-local-env`가 PR #5로 `main`에 병합되고 CI가 통과한 뒤, WSL의 `kind-aiops` 컨텍스트에서 `argocd app sync target-app --core`를 실행함(argocd CLI v2.13.2는 `docs/u0-environment.md` 사전 준비 참고). 개정 `a0ada35`, Phase `Succeeded`, 동기화 1초, 리소스 13개(ServiceAccount, ConfigMap, Service 5개, Deployment 5개, StatefulSet 1개) 모두 `Synced`. 이어서 `target-app` Synced와 Healthy, Pod 6개 모두 Ready, Prometheus 알림 규칙 2개(`TargetAppHighErrorRate`, `TargetAppReplicasNotReady`)와 수집 대상 3개(`target-app` job, 모두 up), `scripts/smoke-target-app` 통과를 확인함. 비고: `--core`는 현재 컨텍스트의 네임스페이스에서 `argocd-cm`을 찾으므로 네임스페이스를 `argocd`로 지정한 임시 kubeconfig 사본(`kind-aiops` 한 컨텍스트만)으로 실행하고 실행 뒤 지움. `target-app`의 동기화 정책은 `Manual`이라 시험용 변경이 되돌려지지 않음 |
 
 ### 8단계 실행 기록 (2026-12-16)
 
@@ -154,11 +154,28 @@ kubectl auth can-i get secret/postgres-admin --as=system:serviceaccount:aiops:sa
 | DB 복구 | MySQL 복구 뒤 `check-recovery`가 product-api와 payment-api에서 60초 동안 "복구" |
 | 메모리 | 위 2단계 표 참고 |
 
+### 병합 뒤 시나리오 (a) 재확인 (2026-12-18)
+
+환경: kind `aiops`(WSL 재시작 뒤), `main` 병합 개정 `a0ada35`를 첫 동기화한 상태. Prometheus는 `main`의 설정으로 다시 시작함(`rollout restart statefulset/prometheus`). 이번에는 ArgoCD 컨트롤러를 멈추지 않았음(`target-app`이 `Manual` 동기화).
+
+| 시험 | 결과 |
+|------|------|
+| 주입 | 14:15:01 KST(05:15:01Z) `scripts/inject-scenario-a inject`(product-api v1 → v2-bad), 롤아웃 완료 |
+| 알림 발생과 도착 | `TargetAppHighErrorRate`(product-api) `activeAt` 05:15:23Z, `startsAt` 05:15:53Z, 수신 Pod 도착 05:16:08Z(`startsAt`부터 약 15초) |
+| 미복구 판정 | 주입 중 `check-recovery product-api`(120초, 9회): 모두 Ready 1/1이고 요청량 3.73~3.82건/초, 5xx 비율 0.5000 → **미복구**(종료 코드 0이 아님. 15초 창으로 다시 실행해 비0 종료 확인) |
+| 롤백 | 05:21:06Z `kubectl rollout undo deployment/product-api`, 05:21:08Z 완료, 이미지 `aiops-target/product-api:v1` 확인 |
+| 복구 판정 | 롤백 70초 뒤 `check-recovery product-api --window 120`: 9회 모두 Ready 1/1, 요청량 3.78~3.82건/초, 5xx 0.0000 → **복구**(종료 코드 0) |
+| 종료 뒤 상태 | `target-app` Synced와 Healthy, 활성 알림 0개 |
+
+알림 도착 지연: 이번 재확인은 `startsAt`부터 약 15초로, 12월 16일 시험의 6초보다 길고 5단계 알림 경로 점검의 기준(10초 이내, `group_wait` 5s 포함)보다도 깁니다. 원인은 측정하지 않아 **추정**입니다. 이 설정에서는 알림이 `startsAt`에 해당하는 평가 시각(평가 간격 15초)에 Alertmanager로 보내지고, 거기서 `group_wait` 5초가 더해지므로 기대값은 약 5초입니다. 남는 약 10초의 후보는 (1) WSL을 다시 켠 직후라 Alertmanager나 수신 Pod의 응답이 느렸을 가능성, (2) Prometheus를 막 다시 시작해 첫 평가와 전송 시각이 평소와 달랐을 가능성, (3) `arrivedAt`이 수신 Pod의 기록 시각이라 웹훅 전달과 기록 지연이 들어간다는 점입니다. 확인하려면 같은 시험을 여러 번 반복하면서 Alertmanager가 받은 시각과 수신 Pod 도착 시각을 따로 기록해야 하며, 이번에는 하지 않았습니다.
+
+**열린 질문 (U1 설계에서 결정)**: 대상 앱 알림(`TargetAppHighErrorRate`, `TargetAppReplicasNotReady`)에도 "발생 후 10초 이내 도착" 기준을 적용할지 정해지지 않았습니다. 지금 10초 기준은 알림 경로 점검용 테스트 알림에만 적용되며, 대상 앱 알림의 도착 지연은 6초(12월 16일)와 15초(12월 18일) 두 번만 있고 기준과 비교한 판정은 하지 않았습니다. 적용하면 평가 간격(15초), `group_wait`, 규칙의 `for`가 기준과 어떻게 맞물리는지 U1에서 같이 정해야 합니다.
+
 미실행과 한계:
 - 요청이 없는 서비스의 "판정 불가" 경로(종료 코드 3)는 시험하지 않음.
 - payment-api의 DB 오류에 따른 5xx는 시험하지 않음(부하 생성기는 토큰 없는 요청 401만 보냄). payment-api의 DB 장애는 readiness 실패로 감지됨.
 - 알림 기준(5xx 5% 초과, 0.5건/초 이상, 30초)과 복구 판정 기준(요청량 1건/초 이상, 5xx 비율 0.01 이하)은 합의된 값이 없어 임시 가정임.
-- Prometheus 설정 변경은 `main`에 병합되기 전이라, ArgoCD의 자동 동기화(`platform`)가 켜진 상태에서는 `main` 기준으로 되돌려질 수 있음(재개 30초 뒤에는 `Synced`로 표시되었으며 되돌려졌는지는 확인하지 않음).
+- Prometheus 설정 변경(수집 대상 `target-app`과 알림 규칙 2개)은 이 기록 당시 `main`에 병합되기 전이라 클러스터에 직접 적용했음. 이 문장은 2026-12-18에 해소됨: `feat/u0-local-env`가 PR #5로 `main`에 병합되었고 `platform` 앱이 `main`의 `prometheus-config`와 `prometheus-rules`를 반영한 것을 확인했으며, `target-app` 첫 동기화도 마쳤음(위 8단계 첫 동기화 행과 "병합 뒤 시나리오 (a) 재확인" 참고).
 - `restore-check`, `check-bedrock` 등 앞 단계는 이번에 다시 실행하지 않음.
 
 자동 테스트 (2026-12-16, 대상 앱 구현 뒤): `.venv\Scripts\python.exe -m pytest tests/u0 -q --cov=tools/aiops_env` 27개 통과, 건너뜀 0개, 라인 커버리지 90.57%(기준 80%). `ruff check`와 `ruff format --check`도 통과. 이전 기록에는 1개 건너뜀이 있었으나 이번에는 건너뛴 테스트가 없음. `scripts/check-secret-refs`도 통과.
