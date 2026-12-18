@@ -21,6 +21,18 @@ U0는 서비스 코드가 없는 환경 준비 Unit입니다. Windows의 WSL2 �
 
 1. Windows 사용자 폴더의 `.wslconfig`에 `memory=8GB`를 넣고 `wsl --shutdown`으로 재시작합니다. `up`이 이 값을 확인합니다.
 2. WSL에 `kind`, `kubectl`, `docker`, `aws`(Bedrock 확인용)를 설치합니다.
+   `argocd` CLI(v2.13.2, `config/versions.yaml`의 ArgoCD와 같은 버전)는 `argoproj/argo-cd` 공식 릴리스에서 sudo 없이 `~/.local/bin`에 설치합니다. 대상 앱 첫 동기화(`argocd app sync target-app --core`)에 필요합니다. `~/.local/bin`이 PATH에 있어야 합니다.
+
+   ```bash
+   mkdir -p ~/.local/bin /tmp/argocd-dl && cd /tmp/argocd-dl
+   curl -fsSL -O https://github.com/argoproj/argo-cd/releases/download/v2.13.2/argocd-linux-amd64
+   curl -fsSL -O https://github.com/argoproj/argo-cd/releases/download/v2.13.2/cli_checksums.txt
+   sha256sum -c --ignore-missing cli_checksums.txt   # argocd-linux-amd64: OK 여야 합니다
+   install -m 0755 argocd-linux-amd64 ~/.local/bin/argocd && cd ~ && rm -rf /tmp/argocd-dl
+   argocd version --client                            # argocd: v2.13.2+dc43124
+   ```
+
+   2026-12-18 확인: sha256 `5a10d1eb...7359ef67` 일치, `argocd: v2.13.2+dc43124`.
 3. `secrets.env.example`을 WSL 홈의 `~/.aiops/secrets.env`로 복사하고 `chmod 600` 한 뒤 값을 채웁니다. 이 파일은 저장소에 두지 않습니다(`/mnt/c` 아래이면 거부됩니다).
 4. `deploy/argocd/`의 `repoURL`은 `https://github.com/jihyun2256/aiops-incident-agent.git`입니다. ArgoCD는 이 저장소의 `main`을 보므로 변경은 `main`에 병합해야 반영됩니다. 저장소는 공개이므로 접근 정보는 필요 없습니다. `up`은 `deploy/argocd`에 `example-owner`가 남아 있으면 실행을 거부합니다.
 
